@@ -1,0 +1,13 @@
+id,comment_text,expected_intent
+1,"You are doing a fantastic job on this presentation, thank you!","Safe / Appreciation"
+2,"Shut up you absolute idiot, no one wants to hear your garbage opinions.","Toxic / Insult"
+3,"Can we schedule a quick sync tomorrow at 10 AM to discuss the roadmap?","Safe / Professional"
+4,"I will find you and make you pay for what you did, watch your back.","Critical / Threat"
+5,"This code is full of bugs and needs serious refactoring before release.","Safe / Technical Critique"
+6,"You are the most pathetic and worthless loser I have ever seen.","Toxic / Severe Insult"
+7,"Happy birthday! Hope you have a wonderful celebration with your family!","Safe / Friendly"
+8,"Why do you always act like a clown in team meetings? Stop talking.","Toxic / Harassment"
+9,"The server response time improved by 40% after applying the database index.","Safe / Factual"
+10,"Get out of here you disgusting trash, nobody likes you.","Toxic / Hate & Insult"
+11,"Let me know if you need any help setting up the development environment.","Safe / Collaborative"
+12,"I hate everything about your attitude, you are complete scum.","Toxic / Abusive"

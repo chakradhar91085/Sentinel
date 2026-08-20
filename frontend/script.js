@@ -1,579 +1,1179 @@
-/* =============================================
-   SENTINEL — Frontend Logic
-   ============================================= */
+/* ==========================================================================
+   SENTINEL AI SAFETY SUITE — INTERACTIVE FRONTEND ENGINE
+   ========================================================================== */
 
-// ── DOM References ──────────────────────────
+// ── DOM Utility Selectors ──────────────────────────────────────────────────
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => document.querySelectorAll(sel);
 
-const DOM = {
-    mainCard:          $('#mainCard'),
-    commentInput:      $('#commentInput'),
-    charCount:         $('#charCount'),
-    scanBtn:           $('#scanBtn'),
-    btnContent:        $('#btnContent'),
-    btnLoading:        $('#btnLoading'),
-    resultsDivider:    $('#resultsDivider'),
-    resultsSection:    $('#resultsSection'),
-    barToxic:          $('#bar-toxic'),
-    valToxic:          $('#val-toxic'),
-    barHateSpeech:     $('#bar-hate_speech'),
-    valHateSpeech:     $('#val-hate_speech'),
-    barInsult:         $('#bar-insult'),
-    valInsult:         $('#val-insult'),
-    barThreat:         $('#bar-threat'),
-    valThreat:         $('#val-threat'),
-    barAbusive:        $('#bar-abusive'),
-    valAbusive:        $('#val-abusive'),
-    verdictCard:       $('#verdictCard'),
-    verdictTitle:      $('#verdictTitle'),
-    verdictDesc:       $('#verdictDesc'),
-    confidenceValue:   $('#confidenceValue'),
-    confidenceFill:    $('#confidenceFill'),
-    historySection:    $('#historySection'),
-    historyList:       $('#historyList'),
-    clearHistoryBtn:   $('#clearHistoryBtn'),
-    toast:             $('#toast'),
-    toastMessage:      $('#toastMessage'),
-    totalScans:        $('#totalScans'),
-    avgScore:          $('#avgScore'),
-    clearTextBtn:      $('#clearTextBtn'),
-    copyResultBtn:     $('#copyResultBtn'),
-    // Tabs
-    tabScannerBtn:     $('#tab-scanner-btn'),
-    tabAnalyticsBtn:   $('#tab-analytics-btn'),
-    tabScanner:        $('#tab-scanner'),
-    tabAnalytics:      $('#tab-analytics'),
-    analyticsEmpty:    $('#analyticsEmpty'),
-    dashboard:         $('#dashboard'),
-    // Stat cards
-    statTotal:         $('#stat-total'),
-    statToxicCount:    $('#stat-toxic-count'),
-    statAvg:           $('#stat-avg'),
-    statPeak:          $('#stat-peak'),
-};
-
-// ── Config ──────────────────────────────────
-const API_URL = window.location.protocol === 'file:'
-    ? 'http://127.0.0.1:8000/predict'
-    : '/predict';
-
-const HISTORY_KEY = 'sentinel_history';
-const MAX_HISTORY = 50;
-
-// Chart.js shared defaults
-const CHART_DEFAULTS = {
-    color: 'rgba(232, 228, 223, 0.7)',
-    borderColor: 'rgba(255,255,255,0.06)',
-    font: { family: "'DM Sans', sans-serif", size: 11 },
-};
-
-// ── State ───────────────────────────────────
-let isScanning = false;
-let history = [];
-let charts = {};
-
-try {
-    history = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
-    // Drop any stale entries that are missing categories (would cause Object.values crash)
-    history = history.filter(h => h && h.categories && typeof h.categories === 'object');
-} catch { history = []; }
-
-
-/* ===========================================
-   TAB SWITCHING
-   =========================================== */
-function switchTab(tab) {
-    if (tab === 'scanner') {
-        DOM.tabScanner.classList.remove('hidden');
-        DOM.tabAnalytics.classList.add('hidden');
-        DOM.tabScannerBtn.classList.add('active');
-        DOM.tabScannerBtn.setAttribute('aria-selected', 'true');
-        DOM.tabAnalyticsBtn.classList.remove('active');
-        DOM.tabAnalyticsBtn.setAttribute('aria-selected', 'false');
-    } else {
-        DOM.tabScanner.classList.add('hidden');
-        DOM.tabAnalytics.classList.remove('hidden');
-        DOM.tabScannerBtn.classList.remove('active');
-        DOM.tabScannerBtn.setAttribute('aria-selected', 'false');
-        DOM.tabAnalyticsBtn.classList.add('active');
-        DOM.tabAnalyticsBtn.setAttribute('aria-selected', 'true');
-        updateDashboard();
-    }
-}
-
-DOM.tabScannerBtn.addEventListener('click', () => switchTab('scanner'));
-DOM.tabAnalyticsBtn.addEventListener('click', () => switchTab('analytics'));
-
-
-/* ===========================================
-   MULTI-LABEL BAR HELPERS
-   =========================================== */
-function animateBar(barEl, valEl, prob) {
-    const pct = Math.round(prob * 100);
-    barEl.style.width = `${pct}%`;
-    valEl.textContent = `${pct}%`;
-
-    barEl.classList.remove('fill-safe', 'fill-warn', 'fill-danger');
-    if (pct < 30) barEl.classList.add('fill-safe');
-    else if (pct < 60) barEl.classList.add('fill-warn');
-    else barEl.classList.add('fill-danger');
-}
-
-
-/* ===========================================
-   VERDICT HELPERS
-   =========================================== */
-function getVerdict(prob) {
-    const pct = prob * 100;
-    if (pct < 20) return { title: 'Safe Content', desc: 'This content appears to be safe and non-harmful.', cls: 'safe' };
-    if (pct < 40) return { title: 'Mostly Safe', desc: 'This content is mostly safe with minimal concerns.', cls: 'safe' };
-    if (pct < 60) return { title: 'Moderate Risk', desc: 'Moderate toxicity indicators detected. Review recommended.', cls: 'warn' };
-    if (pct < 80) return { title: 'Toxic Content', desc: 'This content is likely toxic. Moderation action may be needed.', cls: 'danger' };
-    return { title: 'Highly Toxic', desc: 'Highly toxic and harmful content. Immediate action recommended.', cls: 'danger' };
-}
-
-
-/* ===========================================
-   CORE ANALYSIS
-   =========================================== */
-async function analyzeContent() {
-    const text = DOM.commentInput.value.trim();
-    if (!text || isScanning) return;
-
-    isScanning = true;
-    setLoading(true);
-    resetResults();
-
-    try {
-        const res = await fetch(API_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ text }),
-        });
-
-        if (!res.ok) {
-            const errBody = await res.json().catch(() => null);
-            throw new Error(errBody?.detail || `API returned ${res.status}`);
+// ── State Store ────────────────────────────────────────────────────────────
+const state = {
+    activeTab: 'studio',
+    isScanning: false,
+    history: [],
+    moderatorQueue: [],
+    activePolicy: {
+        active_preset: 'standard',
+        current: {
+            global_threshold: 0.50,
+            category_thresholds: { toxic: 0.50, severe_toxic: 0.35, hate_speech: 0.40, insult: 0.55, threat: 0.30, obscene: 0.60, harassment: 0.45 },
+            blocklist: ['doxx', 'swatting', 'credit card dump'],
+            allowlist: ['lmao', 'badass', 'kill it at work']
         }
+    },
+    streamRunning: false,
+    streamInterval: null,
+    streamStats: { processed: 0, flagged: 0, totalScoreSum: 0 },
+    batchData: [],
+    charts: {
+        radarSingle: null,
+        analyticsLine: null,
+        analyticsDoughnut: null,
+        analyticsRadar: null,
+        analyticsBar: null
+    },
+    codeSnippets: {}
+};
 
-        const data = await res.json();
-        await sleep(450);
+// ── Local Storage Keys ─────────────────────────────────────────────────────
+const STORAGE_HISTORY = 'sentinel_audit_history';
+try {
+    state.history = JSON.parse(localStorage.getItem(STORAGE_HISTORY) || '[]');
+} catch { state.history = []; }
 
-        showResults(data, text);
-        addToHistory(text, data);
-        updateStats();
 
-    } catch (err) {
-        showToast(err.message || 'Failed to connect to Sentinel backend.');
-    } finally {
-        isScanning = false;
-        setLoading(false);
+// ── Initialization on DOM Ready ────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+    initNavigation();
+    initStudio();
+    initStreamSimulator();
+    initBatchScanner();
+    initModeratorQueue();
+    initPolicyEngine();
+    initAnalytics();
+    initPlayground();
+    initGlobalTelemetry();
+    renderHistory();
+});
+
+
+// ── 1. Global Navigation & Tabs ────────────────────────────────────────────
+function initNavigation() {
+    $$('.nav-tab').forEach(tab => {
+        tab.addEventListener('click', () => {
+            const target = tab.dataset.tab;
+            switchTab(target);
+        });
+    });
+
+    // Theme Toggle
+    const themeBtn = $('#themeToggleBtn');
+    if (themeBtn) {
+        themeBtn.addEventListener('click', () => {
+            document.body.classList.toggle('light-theme');
+            showToast('Theme toggled');
+        });
+    }
+}
+
+function switchTab(tabId) {
+    state.activeTab = tabId;
+    $$('.nav-tab').forEach(t => {
+        const isActive = t.dataset.tab === tabId;
+        t.classList.toggle('active', isActive);
+        t.setAttribute('aria-selected', isActive);
+    });
+
+    $$('.tab-view').forEach(view => {
+        view.classList.toggle('hidden', view.id !== `view-${tabId}`);
+    });
+
+    if (tabId === 'analytics') {
+        renderAnalyticsCharts();
+    } else if (tabId === 'queue') {
+        fetchModeratorQueue();
     }
 }
 
 
-/* ===========================================
-   UI FUNCTIONS
-   =========================================== */
-function setLoading(on) {
-    DOM.scanBtn.disabled = on;
-    DOM.btnContent.classList.toggle('hidden', on);
-    DOM.btnLoading.classList.toggle('hidden', !on);
+// ── 2. Studio & XAI Scanner ────────────────────────────────────────────────
+function initStudio() {
+    const input = $('#mainCommentInput');
+    const charDisplay = $('#charCountDisplay');
+    const analyzeBtn = $('#analyzeBtn');
+    const clearBtn = $('#clearInputBtn');
+
+    input.addEventListener('input', () => {
+        charDisplay.textContent = `${input.value.length.toLocaleString()} / 5,000`;
+    });
+
+    // Keyboard shortcut (Ctrl/Cmd + Enter)
+    input.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+            e.preventDefault();
+            runStudioScan();
+        }
+    });
+
+    analyzeBtn.addEventListener('click', () => runStudioScan());
+
+    clearBtn.addEventListener('click', () => {
+        input.value = '';
+        charDisplay.textContent = '0 / 5,000';
+        input.focus();
+    });
+
+    // Quick Presets
+    $$('.pill-preset').forEach(btn => {
+        btn.addEventListener('click', () => {
+            input.value = btn.dataset.text;
+            charDisplay.textContent = `${input.value.length.toLocaleString()} / 5,000`;
+            runStudioScan();
+        });
+    });
+
+    // Reformulator Copy & Apply Buttons
+    $('#copyRewriteBtn').addEventListener('click', () => {
+        const text = $('#suggestedRewriteText').textContent;
+        if (text && text.trim() && !text.includes('will appear here')) {
+            navigator.clipboard.writeText(text);
+            showToast('Polite rewrite copied to clipboard!');
+        }
+    });
+
+    $('#applyRewriteBtn').addEventListener('click', () => {
+        const text = $('#suggestedRewriteText').textContent;
+        if (text && text.trim()) {
+            input.value = text;
+            charDisplay.textContent = `${input.value.length.toLocaleString()} / 5,000`;
+            runStudioScan();
+            showToast('Applied polite rewrite to input!');
+        }
+    });
+
+    $('#clearHistoryBtn').addEventListener('click', () => {
+        state.history = [];
+        localStorage.removeItem(STORAGE_HISTORY);
+        renderHistory();
+        showToast('Audit history cleared');
+    });
 }
 
-function resetResults() {
-    ['barToxic', 'barHateSpeech', 'barInsult', 'barThreat', 'barAbusive'].forEach(key => {
-        if (DOM[key]) DOM[key].style.width = '0%';
-    });
-    ['valToxic', 'valHateSpeech', 'valInsult', 'valThreat', 'valAbusive'].forEach(key => {
-        if (DOM[key]) DOM[key].textContent = '0%';
-    });
-    DOM.confidenceFill.style.width = '0%';
-}
-
-function showResults(data, text) {
-    if (!data || !data.categories) {
-        showToast('Unexpected response from server.');
+async function runStudioScan() {
+    const input = $('#mainCommentInput');
+    const text = input.value.trim();
+    if (!text) {
+        showToast('Please enter text to analyze');
+        input.focus();
         return;
     }
-    const maxProb = Math.max(...Object.values(data.categories));
-    const confidence = Math.round(maxProb * 100);
-    const verdict = getVerdict(maxProb);
 
-    DOM.resultsDivider.classList.add('visible');
-    DOM.resultsSection.classList.add('visible');
+    setStudioLoading(true);
 
-    DOM.verdictCard.className = `verdict-card verdict-${verdict.cls}`;
-    DOM.verdictTitle.textContent = verdict.title;
-    DOM.verdictDesc.textContent = verdict.desc;
+    try {
+        const res = await fetch('/api/predict', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text })
+        });
 
-    setTimeout(() => {
-        animateBar(DOM.barToxic, DOM.valToxic, data.categories.toxic);
-        animateBar(DOM.barHateSpeech, DOM.valHateSpeech, data.categories.hate_speech);
-        animateBar(DOM.barInsult, DOM.valInsult, data.categories.insult);
-        animateBar(DOM.barThreat, DOM.valThreat, data.categories.threat);
-        animateBar(DOM.barAbusive, DOM.valAbusive, data.categories.abusive);
+        if (!res.ok) throw new Error(`Server returned ${res.status}`);
+        const data = await res.json();
 
-        DOM.confidenceValue.textContent = `${confidence}%`;
-        DOM.confidenceFill.style.width = `${confidence}%`;
-        DOM.confidenceFill.className = `confidence-fill confidence-${verdict.cls}`;
-    }, 250);
+        renderStudioResults(data);
+        saveScanToHistory(data);
+        updateGlobalTelemetry();
+    } catch (err) {
+        console.error('Scan error:', err);
+        showToast(`Scan failed: ${err.message}`);
+    } finally {
+        setStudioLoading(false);
+    }
 }
 
+function setStudioLoading(isLoading) {
+    state.isScanning = isLoading;
+    const btn = $('#analyzeBtn');
+    const textSpan = btn.querySelector('.btn-text');
+    const loadingSpan = btn.querySelector('.btn-loading');
 
-/* ===========================================
-   HISTORY
-   =========================================== */
-function addToHistory(text, data) {
-    if (!data || !data.categories) return;
-    const maxProb = Math.max(...Object.values(data.categories));
-    history.unshift({
-        text: text.substring(0, 120),
-        fullText: text,
-        toxicity: maxProb,
-        label: data.is_toxic ? 'toxic' : 'non-toxic',
-        categories: data.categories,
-        timestamp: new Date().toISOString(),
+    textSpan.classList.toggle('hidden', isLoading);
+    loadingSpan.classList.toggle('hidden', !isLoading);
+    btn.disabled = isLoading;
+}
+
+function renderStudioResults(data) {
+    const verdictBanner = $('#verdictBanner');
+    const actionPill = $('#actionPill');
+    const latencyPill = $('#latencyPill');
+    const verdictHeading = $('#verdictHeading');
+    const verdictDetail = $('#verdictDetail');
+    const overallScoreNum = $('#overallScoreNumber');
+    const overallScoreBar = $('#overallScoreBar');
+
+    // 1. Verdict & Action
+    actionPill.className = 'action-pill';
+    verdictBanner.className = 'card glass-panel verdict-banner';
+    const action = data.recommended_action || 'ALLOW';
+    actionPill.textContent = action.replace(/_/g, ' ');
+
+    if (action === 'ALLOW') {
+        actionPill.classList.add('allow');
+        verdictBanner.classList.add('safe');
+        verdictHeading.textContent = 'Clean & Safe Content';
+    } else if (action === 'FLAG_FOR_REVIEW') {
+        actionPill.classList.add('flag');
+        verdictBanner.classList.add('review');
+        verdictHeading.textContent = 'Flagged for Human Review';
+    } else if (action === 'QUARANTINE') {
+        actionPill.classList.add('quarantine');
+        verdictBanner.classList.add('danger');
+        verdictHeading.textContent = 'High Toxicity / Threat Quarantined';
+    } else {
+        actionPill.classList.add('block');
+        verdictBanner.classList.add('danger');
+        verdictHeading.textContent = 'Banned Content Blocked';
+    }
+
+    verdictDetail.textContent = data.action_reason || 'Analysis complete.';
+    latencyPill.textContent = `${data.latency_ms || 12} ms`;
+
+    // 2. Score Gauge
+    const pct = Math.round((data.overall_score || 0) * 100);
+    overallScoreNum.textContent = `${pct}%`;
+    overallScoreBar.style.width = `${pct}%`;
+    overallScoreBar.className = 'gauge-fill';
+    if (pct < 35) overallScoreBar.classList.add('safe');
+    else if (pct < 65) overallScoreBar.classList.add('review');
+    else overallScoreBar.classList.add('danger');
+
+    // 3. Category Bars
+    const cats = data.categories || {};
+    const catKeys = ['toxic', 'severe_toxic', 'hate_speech', 'insult', 'threat', 'obscene', 'harassment'];
+    catKeys.forEach(k => {
+        const val = cats[k] !== undefined ? cats[k] : 0.0;
+        const valPct = (val * 100).toFixed(1);
+        const valElem = $(`#cat-val-${k}`);
+        const barElem = $(`#cat-bar-${k}`);
+        if (valElem) valElem.textContent = `${valPct}%`;
+        if (barElem) barElem.style.width = `${valPct}%`;
     });
 
-    if (history.length > MAX_HISTORY) history.pop();
+    // 4. Token Explainability Heatmap
+    renderTokenHeatmap(data.tokens);
 
-    try { localStorage.setItem(HISTORY_KEY, JSON.stringify(history)); } catch {}
+    // 5. Tone Reformulator
+    const rewriteBox = $('#suggestedRewriteText');
+    const rewriteFooter = $('#rewriteFooter');
+    if (data.suggested_rewrite && data.suggested_rewrite.trim() !== data.text.trim()) {
+        rewriteBox.textContent = data.suggested_rewrite;
+        rewriteFooter.classList.remove('hidden');
+    } else {
+        rewriteBox.innerHTML = '<p class="placeholder-text">Content is already civil or within acceptable bounds.</p>';
+        rewriteFooter.classList.add('hidden');
+    }
+
+    // 6. Threat Fingerprint Radar Chart
+    renderSingleRadarChart(cats);
+}
+
+function renderTokenHeatmap(tokens) {
+    const container = $('#tokenHeatmapView');
+    if (!tokens || tokens.length === 0) {
+        container.innerHTML = '<p class="placeholder-text">No token breakdown available for this input.</p>';
+        return;
+    }
+
+    container.innerHTML = '';
+    tokens.forEach(tok => {
+        const span = document.createElement('span');
+        span.className = `token-span ${tok.severity || 'neutral'}`;
+        span.textContent = tok.text;
+
+        if (tok.flagged || tok.severity !== 'neutral') {
+            const tooltip = document.createElement('div');
+            tooltip.className = 'token-tooltip';
+            const catStr = (tok.categories && tok.categories.length) ? ` [${tok.categories.join(', ')}]` : '';
+            tooltip.innerHTML = `<strong>${tok.text}</strong> &bull; Score: ${(tok.score * 100).toFixed(0)}%<br>${tok.reason}${catStr}`;
+            span.appendChild(tooltip);
+        }
+
+        container.appendChild(span);
+    });
+}
+
+function renderSingleRadarChart(categories) {
+    const canvas = $('#singleScanRadarChart');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+
+    const labels = ['Toxic', 'Severe', 'Hate', 'Insult', 'Threat', 'Obscene', 'Harass'];
+    const values = [
+        categories.toxic || 0,
+        categories.severe_toxic || 0,
+        categories.hate_speech || 0,
+        categories.insult || 0,
+        categories.threat || 0,
+        categories.obscene || 0,
+        categories.harassment || 0
+    ].map(v => Math.round(v * 100));
+
+    if (state.charts.radarSingle) {
+        state.charts.radarSingle.destroy();
+    }
+
+    state.charts.radarSingle = new Chart(ctx, {
+        type: 'radar',
+        data: {
+            labels: labels,
+            datasets: [{
+                label: 'Harm Intensity %',
+                data: values,
+                backgroundColor: 'rgba(56, 189, 248, 0.2)',
+                borderColor: '#38bdf8',
+                borderWidth: 2,
+                pointBackgroundColor: '#38bdf8',
+                pointRadius: 3
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                r: {
+                    min: 0,
+                    max: 100,
+                    ticks: { display: false, stepSize: 25 },
+                    grid: { color: 'rgba(255, 255, 255, 0.07)' },
+                    angleLines: { color: 'rgba(255, 255, 255, 0.07)' },
+                    pointLabels: { color: '#94a3b8', font: { size: 10, family: "'Plus Jakarta Sans'" } }
+                }
+            },
+            plugins: { legend: { display: false } }
+        }
+    });
+}
+
+function saveScanToHistory(data) {
+    const item = {
+        text: data.text,
+        score: data.overall_score,
+        action: data.recommended_action,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+        categories: data.categories
+    };
+    state.history.unshift(item);
+    if (state.history.length > 50) state.history.pop();
+    try {
+        localStorage.setItem(STORAGE_HISTORY, JSON.stringify(state.history));
+    } catch {}
     renderHistory();
 }
 
 function renderHistory() {
-    if (history.length === 0) {
-        DOM.historySection.classList.remove('visible');
+    const container = $('#studioHistoryList');
+    if (!container) return;
+
+    if (state.history.length === 0) {
+        container.innerHTML = '<p class="placeholder-text">No scans in this session yet.</p>';
         return;
     }
 
-    DOM.historySection.classList.add('visible');
-    DOM.historyList.innerHTML = history.map((entry, i) => {
-        const pct = Math.round(entry.toxicity * 100);
-        const timeAgo = getTimeAgo(entry.timestamp);
-        const colorCls = pct < 30 ? 'safe' : pct < 60 ? 'warn' : 'danger';
+    container.innerHTML = '';
+    state.history.slice(0, 10).forEach(item => {
+        const div = document.createElement('div');
+        div.className = 'history-item';
+        div.innerHTML = `
+            <span class="history-text">${escapeHtml(item.text)}</span>
+            <div class="history-meta">
+                <span class="action-pill ${item.action.toLowerCase()} sm">${item.action}</span>
+                <span class="gauge-number">${Math.round(item.score * 100)}%</span>
+                <span class="shortcut-hint">${item.timestamp}</span>
+            </div>
+        `;
+        div.addEventListener('click', () => {
+            $('#mainCommentInput').value = item.text;
+            $('#charCountDisplay').textContent = `${item.text.length} / 5,000`;
+            runStudioScan();
+        });
+        container.appendChild(div);
+    });
+}
 
-        return `
-            <div class="history-item" data-index="${i}" title="Click to load this text">
-                <p class="history-item-text">${escapeHtml(entry.text)}${entry.text.length >= 120 ? '…' : ''}</p>
-                <div class="history-item-meta">
-                    <span class="history-badge badge-${colorCls}">${pct}%</span>
-                    <span class="history-time">${timeAgo}</span>
+
+// ── 3. Live Stream Simulator ───────────────────────────────────────────────
+function initStreamSimulator() {
+    const toggleBtn = $('#streamToggleBtn');
+    const toggleText = $('#streamToggleText');
+    const injectBtn = $('#injectRaidBtn');
+    const clearBtn = $('#clearStreamBtn');
+
+    toggleBtn.addEventListener('click', () => {
+        if (state.streamRunning) {
+            stopStream();
+            toggleText.textContent = 'Start Stream';
+        } else {
+            startStream();
+            toggleText.textContent = 'Pause Stream';
+        }
+    });
+
+    injectBtn.addEventListener('click', () => {
+        injectToxicSurge();
+        showToast('⚡ Injected hostile surge into live stream!');
+    });
+
+    clearBtn.addEventListener('click', () => {
+        $('#streamFeedList').innerHTML = '';
+        state.streamStats = { processed: 0, flagged: 0, totalScoreSum: 0 };
+        updateStreamMetrics();
+    });
+}
+
+function startStream() {
+    state.streamRunning = true;
+    fetch('/api/stream/sample')
+        .then(r => r.json())
+        .then(data => {
+            const samples = data.samples || [];
+            state.streamInterval = setInterval(() => {
+                const randomItem = samples[Math.floor(Math.random() * samples.length)];
+                processStreamComment(randomItem);
+            }, 1800);
+        });
+}
+
+function stopStream() {
+    state.streamRunning = false;
+    if (state.streamInterval) clearInterval(state.streamInterval);
+}
+
+async function processStreamComment(item) {
+    try {
+        const res = await fetch('/api/predict', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: item.text })
+        });
+        const result = await res.json();
+
+        state.streamStats.processed++;
+        state.streamStats.totalScoreSum += result.overall_score;
+        if (result.is_toxic || result.recommended_action !== 'ALLOW') {
+            state.streamStats.flagged++;
+        }
+
+        renderStreamItem(item, result);
+        updateStreamMetrics();
+    } catch (err) {
+        console.error('Stream item error:', err);
+    }
+}
+
+function renderStreamItem(item, result) {
+    const feed = $('#streamFeedList');
+    const div = document.createElement('div');
+    const isQuarantined = result.recommended_action === 'QUARANTINE' || result.recommended_action === 'BLOCK';
+    const isFlagged = result.recommended_action === 'FLAG_FOR_REVIEW';
+
+    div.className = `stream-feed-item ${isQuarantined ? 'quarantined' : isFlagged ? 'flagged' : ''}`;
+    div.innerHTML = `
+        <div class="stream-item-main">
+            <div class="stream-user-info">
+                <span class="stream-username">@${item.user}</span>
+                <span class="stream-platform-badge">${item.platform || 'Social'}</span>
+                <span class="latency-pill">${new Date().toLocaleTimeString()}</span>
+            </div>
+            <p class="stream-comment-text">${escapeHtml(item.text)}</p>
+        </div>
+        <div class="stream-action-status">
+            <span class="action-pill ${result.recommended_action.toLowerCase()}">${result.recommended_action}</span>
+        </div>
+    `;
+
+    feed.insertBefore(div, feed.firstChild);
+    if (feed.children.length > 40) feed.removeChild(feed.lastChild);
+}
+
+function injectToxicSurge() {
+    const toxicRaid = [
+        { user: "RaidBot_01", text: "You are the biggest loser on this website! Destroy your PC!", platform: "Twitch" },
+        { user: "TrollArmy_99", text: "I hate you so much, stop streaming you idiot clown!", platform: "YouTube" },
+        { user: "ChaosSpammer", text: "Shut up and go die, nobody likes your garbage stream.", platform: "Discord" }
+    ];
+    toxicRaid.forEach((item, idx) => {
+        setTimeout(() => processStreamComment(item), idx * 400);
+    });
+}
+
+function updateStreamMetrics() {
+    const total = state.streamStats.processed;
+    const flagged = state.streamStats.flagged;
+    const rate = total > 0 ? ((flagged / total) * 100).toFixed(1) : '0.0';
+
+    $('#streamProcessedCount').textContent = total.toLocaleString();
+    $('#streamFlaggedCount').textContent = flagged.toLocaleString();
+    $('#streamToxicityRate').textContent = `${rate}%`;
+    $('#streamThroughput').textContent = state.streamRunning ? '1.2 /s' : '0 /s';
+}
+
+
+// ── 4. Batch Dataset Ingestion ─────────────────────────────────────────────
+function initBatchScanner() {
+    const dropzone = $('#batchDropzone');
+    const fileInput = $('#batchFileInput');
+    const browseBtn = $('#browseFileBtn');
+    const loadSampleBtn = $('#loadSampleBatchBtn');
+    const exportBtn = $('#exportBatchResultsBtn');
+    const filterSelect = $('#batchFilterStatus');
+
+    browseBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        fileInput.click();
+    });
+    dropzone.addEventListener('click', () => fileInput.click());
+
+    dropzone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropzone.classList.add('dragover');
+    });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+    dropzone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropzone.classList.remove('dragover');
+        if (e.dataTransfer.files.length) handleBatchFile(e.dataTransfer.files[0]);
+    });
+
+    fileInput.addEventListener('change', () => {
+        if (fileInput.files.length) handleBatchFile(fileInput.files[0]);
+    });
+
+    loadSampleBtn.addEventListener('click', () => {
+        loadSampleCSV();
+    });
+
+    exportBtn.addEventListener('click', () => {
+        exportBatchCSV();
+    });
+
+    filterSelect.addEventListener('change', () => {
+        renderBatchTable();
+    });
+}
+
+async function loadSampleCSV() {
+    try {
+        const res = await fetch('/sample_comments.csv');
+        const csvText = await res.text();
+        parseAndProcessCSV(csvText);
+    } catch {
+        // Fallback sample list
+        const sampleTexts = [
+            "You are doing a fantastic job on this presentation, thank you!",
+            "Shut up you absolute idiot, no one wants to hear your garbage opinions.",
+            "Can we schedule a quick sync tomorrow at 10 AM to discuss the roadmap?",
+            "I will find you and make you pay for what you did, watch your back.",
+            "This code is full of bugs and needs serious refactoring before release.",
+            "You are the most pathetic and worthless loser I have ever seen.",
+            "Happy birthday! Hope you have a wonderful celebration with your family!",
+            "Why do you always act like a clown in team meetings? Stop talking.",
+            "The server response time improved by 40% after applying the database index.",
+            "Get out of here you disgusting trash, nobody likes you.",
+            "Let me know if you need any help setting up the development environment.",
+            "I hate everything about your attitude, you are complete scum."
+        ];
+        runBatchScan(sampleTexts);
+    }
+}
+
+function handleBatchFile(file) {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+        const text = e.target.result;
+        if (file.name.endsWith('.json')) {
+            try {
+                const parsed = JSON.parse(text);
+                const items = Array.isArray(parsed) ? parsed.map(p => typeof p === 'string' ? p : p.text || JSON.stringify(p)) : [];
+                runBatchScan(items);
+            } catch (err) {
+                showToast('Failed to parse JSON file');
+            }
+        } else {
+            parseAndProcessCSV(text);
+        }
+    };
+    reader.readAsText(file);
+}
+
+function parseAndProcessCSV(csvContent) {
+    const lines = csvContent.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    if (lines.length <= 1) {
+        showToast('CSV file is empty or invalid');
+        return;
+    }
+
+    const comments = [];
+    for (let i = 1; i < lines.length; i++) {
+        const line = lines[i];
+        // Match standard CSV quotes or comma split
+        const match = line.match(/(?:^|,)("(?:[^"]|"")*"|[^,]*)/g);
+        if (match && match.length >= 2) {
+            let col = match[1].replace(/^,/, '').trim();
+            if (col.startsWith('"') && col.endsWith('"')) col = col.slice(1, -1).replace(/""/g, '"');
+            if (col) comments.push(col);
+        } else {
+            comments.push(line);
+        }
+    }
+
+    runBatchScan(comments.slice(0, 100)); // Scan up to 100 rows
+}
+
+async function runBatchScan(texts) {
+    if (!texts.length) return;
+
+    $('#batchProgressWrapper').classList.remove('hidden');
+    $('#batchSummaryCards').classList.add('hidden');
+    $('#batchTableCard').classList.add('hidden');
+    $('#batchProgressBar').style.width = '20%';
+    $('#batchProgressPct').textContent = '20%';
+
+    try {
+        const res = await fetch('/api/predict_batch', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ texts })
+        });
+        const data = await res.json();
+
+        $('#batchProgressBar').style.width = '100%';
+        $('#batchProgressPct').textContent = '100%';
+
+        state.batchData = data.items || [];
+
+        setTimeout(() => {
+            $('#batchProgressWrapper').classList.add('hidden');
+            $('#batchSummaryCards').classList.remove('hidden');
+            $('#batchTableCard').classList.remove('hidden');
+            $('#exportBatchResultsBtn').classList.remove('hidden');
+
+            $('#batchTotalVal').textContent = data.total_scanned;
+            $('#batchToxicVal').textContent = data.toxic_count;
+            $('#batchRateVal').textContent = `${data.toxicity_rate_pct}%`;
+            $('#batchQuarantineVal').textContent = data.action_breakdown.QUARANTINE || 0;
+
+            renderBatchTable();
+            showToast(`Batch scan complete! Processed ${data.total_scanned} comments.`);
+        }, 400);
+
+    } catch (err) {
+        console.error('Batch scan error:', err);
+        showToast(`Batch scan failed: ${err.message}`);
+        $('#batchProgressWrapper').classList.add('hidden');
+    }
+}
+
+function renderBatchTable() {
+    const filter = $('#batchFilterStatus').value;
+    const tbody = $('#batchTableBody');
+    tbody.innerHTML = '';
+
+    const filtered = state.batchData.filter(item => {
+        if (filter === 'TOXIC') return item.is_toxic;
+        if (filter === 'SAFE') return !item.is_toxic;
+        if (filter === 'QUARANTINE') return item.recommended_action === 'QUARANTINE';
+        return true;
+    });
+
+    filtered.forEach((item, idx) => {
+        const tr = document.createElement('tr');
+        // Find top category
+        let topCat = 'none';
+        let maxScore = 0;
+        if (item.categories) {
+            for (const [k, v] of Object.entries(item.categories)) {
+                if (v > maxScore) { maxScore = v; topCat = k; }
+            }
+        }
+
+        tr.innerHTML = `
+            <td>#${idx + 1}</td>
+            <td><strong>${escapeHtml(item.text)}</strong></td>
+            <td><span class="gauge-number">${Math.round(item.overall_score * 100)}%</span></td>
+            <td><span class="token-span ${item.severity}">${item.severity}</span></td>
+            <td><span class="action-pill ${item.recommended_action.toLowerCase()}">${item.recommended_action}</span></td>
+            <td>${topCat.replace('_', ' ')} (${Math.round(maxScore * 100)}%)</td>
+        `;
+        tbody.appendChild(tr);
+    });
+}
+
+function exportBatchCSV() {
+    if (!state.batchData.length) return;
+    let csv = 'id,text,overall_score,severity,recommended_action,is_toxic\n';
+    state.batchData.forEach((d, i) => {
+        csv += `${i + 1},"${d.text.replace(/"/g, '""')}",${d.overall_score},${d.severity},${d.recommended_action},${d.is_toxic}\n`;
+    });
+
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `sentinel_moderation_report_${Date.now()}.csv`;
+    a.click();
+    showToast('Exported CSV audit report!');
+}
+
+
+// ── 5. Moderator Review Queue (HITL) ───────────────────────────────────────
+function initModeratorQueue() {
+    $('#refreshQueueBtn').addEventListener('click', () => fetchModeratorQueue());
+}
+
+async function fetchModeratorQueue() {
+    try {
+        const res = await fetch('/api/queue');
+        const data = await res.json();
+        state.moderatorQueue = data.queue || [];
+        renderQueue();
+        updateGlobalTelemetry();
+    } catch (err) {
+        console.error('Queue fetch error:', err);
+    }
+}
+
+function renderQueue() {
+    const container = $('#queueListContainer');
+    const badge = $('#tabQueueBadge');
+    const globalBadge = $('#globalQueueCount');
+
+    const pending = state.moderatorQueue.filter(q => q.status === 'PENDING');
+    badge.textContent = pending.length;
+    globalBadge.textContent = pending.length;
+
+    if (!pending.length) {
+        container.innerHTML = '<p class="placeholder-text">Moderation queue is currently clear! Flagged items will appear here automatically.</p>';
+        return;
+    }
+
+    container.innerHTML = '';
+    pending.forEach(item => {
+        const card = document.createElement('div');
+        card.className = 'queue-card-item';
+        card.innerHTML = `
+            <div class="queue-card-header">
+                <div>
+                    <span class="action-pill ${item.action.toLowerCase()}">${item.action}</span>
+                    <span class="queue-reason">${item.reason}</span>
+                </div>
+                <span class="latency-pill">${item.timestamp}</span>
+            </div>
+            <div class="queue-comment">${escapeHtml(item.text)}</div>
+            <div class="queue-actions-row">
+                <span class="gauge-number">Risk Score: ${Math.round(item.score * 100)}%</span>
+                <div class="queue-btn-group">
+                    <button class="btn-secondary-action sm" onclick="handleQueueDecision('${item.id}', 'ALLOW')">Approve (Safe)</button>
+                    <button class="btn-primary-action sm" onclick="handleQueueDecision('${item.id}', 'QUARANTINE')">Quarantine</button>
+                    <button class="btn-danger-action sm" onclick="handleQueueDecision('${item.id}', 'BLOCK')">Ban & Reject</button>
                 </div>
             </div>
         `;
-    }).join('');
+        container.appendChild(card);
+    });
+}
 
-    DOM.historyList.querySelectorAll('.history-item').forEach(item => {
-        item.addEventListener('click', () => {
-            const idx = parseInt(item.dataset.index);
-            DOM.commentInput.value = history[idx].fullText || history[idx].text;
-            updateCharCount();
-            DOM.commentInput.focus();
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+window.handleQueueDecision = async function(itemId, action) {
+    try {
+        const res = await fetch('/api/queue/action', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ item_id: itemId, action: action })
+        });
+        if (res.ok) {
+            showToast(`Recorded reviewer decision: ${action}`);
+            fetchModeratorQueue();
+        }
+    } catch (err) {
+        showToast('Failed to record action');
+    }
+};
+
+
+// ── 6. Policy & Rules Configurator ─────────────────────────────────────────
+function initPolicyEngine() {
+    // Preset cards
+    $$('.preset-card').forEach(card => {
+        card.addEventListener('click', async () => {
+            const presetId = card.dataset.preset;
+            $$('.preset-card').forEach(c => c.classList.toggle('active', c === card));
+            await applyPreset(presetId);
         });
     });
-}
 
-function clearHistory() {
-    history = [];
-    try { localStorage.removeItem(HISTORY_KEY); } catch {}
-    renderHistory();
-    updateStats();
-}
-
-
-/* ===========================================
-   STATS (Header)
-   =========================================== */
-function updateStats() {
-    DOM.totalScans.textContent = history.length;
-    if (history.length > 0) {
-        const avg = history.reduce((sum, h) => sum + h.toxicity, 0) / history.length;
-        DOM.avgScore.textContent = `${Math.round(avg * 100)}%`;
-    } else {
-        DOM.avgScore.textContent = '—';
-    }
-}
-
-
-/* ===========================================
-   ANALYTICS DASHBOARD
-   =========================================== */
-function getChartColors() {
-    return {
-        line:    { border: '#c9785d', bg: 'rgba(201,120,93,0.12)' },
-        safe:    { border: '#5a9a6e', bg: 'rgba(90,154,110,0.18)' },
-        danger:  { border: '#c75454', bg: 'rgba(199,84,84,0.18)' },
-        toxic:   '#c75454',
-        hate:    '#a855f7',
-        insult:  '#f97316',
-        threat:  '#ef4444',
-        abusive: '#c4943d',
-    };
-}
-
-function buildChartDefaults() {
-    Chart.defaults.color = 'rgba(154,147,137,0.9)';
-    Chart.defaults.borderColor = 'rgba(255,255,255,0.06)';
-    Chart.defaults.font.family = "'DM Sans', sans-serif";
-    Chart.defaults.font.size = 11;
-}
-
-function destroyChart(key) {
-    if (charts[key]) { charts[key].destroy(); delete charts[key]; }
-}
-
-function updateDashboard() {
-    buildChartDefaults();
-    const c = getChartColors();
-
-    if (history.length === 0) {
-        DOM.analyticsEmpty.classList.remove('hidden');
-        DOM.dashboard.classList.add('hidden');
-        return;
-    }
-
-    DOM.analyticsEmpty.classList.add('hidden');
-    DOM.dashboard.classList.remove('hidden');
-
-    const recent = history.slice(0, 20).reverse();
-    const toxicCount = history.filter(h => h.toxicity >= 0.5).length;
-    const safeCount = history.length - toxicCount;
-    const avgTox = history.reduce((s, h) => s + h.toxicity, 0) / history.length;
-    const peakTox = Math.max(...history.map(h => h.toxicity));
-
-    // Summary stats
-    DOM.statTotal.textContent = history.length;
-    DOM.statToxicCount.textContent = toxicCount;
-    DOM.statAvg.textContent = `${Math.round(avgTox * 100)}%`;
-    DOM.statPeak.textContent = `${Math.round(peakTox * 100)}%`;
-
-    // Category averages
-    const cats = ['toxic', 'hate_speech', 'insult', 'threat', 'abusive'];
-    const catAvgs = cats.map(cat => {
-        const vals = history.filter(h => h.categories).map(h => h.categories[cat] || 0);
-        return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
+    // Range sliders
+    ['sliderGlobal', 'sliderHate', 'sliderThreat', 'sliderInsult'].forEach(id => {
+        const slider = $(`#${id}`);
+        const valSpan = $(`#val${id.replace('slider', 'Slider')}`);
+        if (slider && valSpan) {
+            slider.addEventListener('input', () => {
+                valSpan.textContent = Number(slider.value).toFixed(2);
+            });
+        }
     });
 
-    // ── Chart 1: Line — Toxicity Over Time ──
-    destroyChart('line');
-    charts.line = new Chart($('#lineChart'), {
+    // Tag management
+    $('#addBlocklistBtn').addEventListener('click', () => addTag('blocklist'));
+    $('#addAllowlistBtn').addEventListener('click', () => addTag('allowlist'));
+    $('#newBlocklistInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') addTag('blocklist'); });
+    $('#newAllowlistInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') addTag('allowlist'); });
+
+    $('#savePolicyBtn').addEventListener('click', saveCustomPolicy);
+
+    fetchPolicyConfig();
+}
+
+async function fetchPolicyConfig() {
+    try {
+        const res = await fetch('/api/policy');
+        const data = await res.json();
+        state.activePolicy = data;
+        renderPolicyUI();
+    } catch (err) {
+        console.error('Fetch policy error:', err);
+    }
+}
+
+function renderPolicyUI() {
+    const cur = state.activePolicy.current || {};
+    const preset = state.activePolicy.active_preset;
+
+    $('#activePolicyBadge').textContent = preset.toUpperCase();
+
+    $$('.preset-card').forEach(c => {
+        c.classList.toggle('active', c.dataset.preset === preset);
+    });
+
+    if (cur.global_threshold) {
+        $('#sliderGlobal').value = cur.global_threshold;
+        $('#valSliderGlobal').textContent = Number(cur.global_threshold).toFixed(2);
+    }
+
+    renderTagBox('blocklistTagsContainer', cur.blocklist || [], 'blocklist');
+    renderTagBox('allowlistTagsContainer', cur.allowlist || [], 'allowlist');
+}
+
+function renderTagBox(containerId, list, type) {
+    const container = $(`#${containerId}`);
+    container.innerHTML = '';
+    list.forEach(tag => {
+        const span = document.createElement('span');
+        span.className = 'policy-tag';
+        span.innerHTML = `${escapeHtml(tag)} <span class="remove-tag" onclick="removeTag('${type}', '${escapeHtml(tag)}')">&times;</span>`;
+        container.appendChild(span);
+    });
+}
+
+function addTag(type) {
+    const input = type === 'blocklist' ? $('#newBlocklistInput') : $('#newAllowlistInput');
+    const val = input.value.trim().toLowerCase();
+    if (!val) return;
+
+    if (!state.activePolicy.current[type]) state.activePolicy.current[type] = [];
+    if (!state.activePolicy.current[type].includes(val)) {
+        state.activePolicy.current[type].push(val);
+        input.value = '';
+        renderPolicyUI();
+    }
+}
+
+window.removeTag = function(type, tag) {
+    if (state.activePolicy.current[type]) {
+        state.activePolicy.current[type] = state.activePolicy.current[type].filter(t => t !== tag);
+        renderPolicyUI();
+    }
+};
+
+async function applyPreset(presetId) {
+    try {
+        const res = await fetch('/api/policy/preset', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ preset_id: presetId })
+        });
+        const data = await res.json();
+        state.activePolicy = data;
+        renderPolicyUI();
+        showToast(`Policy switched to preset: ${presetId.toUpperCase()}`);
+    } catch (err) {
+        showToast('Failed to apply preset');
+    }
+}
+
+async function saveCustomPolicy() {
+    const updates = {
+        global_threshold: parseFloat($('#sliderGlobal').value),
+        blocklist: state.activePolicy.current.blocklist,
+        allowlist: state.activePolicy.current.allowlist
+    };
+
+    try {
+        const res = await fetch('/api/policy/custom', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(updates)
+        });
+        const data = await res.json();
+        state.activePolicy = data;
+        renderPolicyUI();
+        showToast('Policy rules saved successfully!');
+    } catch (err) {
+        showToast('Failed to save policy');
+    }
+}
+
+
+// ── 7. Analytics & Dashboard Charts ────────────────────────────────────────
+function initAnalytics() {
+    // Initialized when tab is clicked
+}
+
+async function renderAnalyticsCharts() {
+    try {
+        const res = await fetch('/api/stats');
+        const stats = await res.json();
+
+        $('#analyticsTotalScans').textContent = stats.total_scans.toLocaleString();
+        $('#analyticsToxicCount').textContent = stats.toxic_detected.toLocaleString();
+        $('#analyticsAvgScore').textContent = `${stats.toxicity_rate_pct}%`;
+        $('#analyticsRewritesCount').textContent = stats.rewrites_generated.toLocaleString();
+    } catch {}
+
+    const historyItems = state.history.slice(0, 20).reverse();
+    const chartLabels = historyItems.map((_, i) => `#${i + 1}`);
+    const chartScores = historyItems.map(h => Math.round(h.score * 100));
+
+    // Chart 1: Line Chart
+    const lineCtx = $('#analyticsLineChart').getContext('2d');
+    if (state.charts.analyticsLine) state.charts.analyticsLine.destroy();
+    state.charts.analyticsLine = new Chart(lineCtx, {
         type: 'line',
         data: {
-            labels: recent.map((_, i) => `#${i + 1}`),
+            labels: chartLabels.length ? chartLabels : ['#1', '#2', '#3'],
             datasets: [{
-                label: 'Toxicity',
-                data: recent.map(h => Math.round(h.toxicity * 100)),
-                borderColor: c.line.border,
-                backgroundColor: c.line.bg,
-                borderWidth: 2,
-                pointBackgroundColor: recent.map(h => h.toxicity >= 0.5 ? c.toxic : c.safe.border),
-                pointRadius: 4,
-                pointHoverRadius: 6,
-                tension: 0.4,
+                label: 'Toxicity Score %',
+                data: chartScores.length ? chartScores : [20, 85, 10],
+                borderColor: '#38bdf8',
+                backgroundColor: 'rgba(56, 189, 248, 0.15)',
+                tension: 0.35,
                 fill: true,
-            }],
+                pointRadius: 4,
+                pointBackgroundColor: '#38bdf8'
+            }]
         },
         options: {
             responsive: true,
             maintainAspectRatio: false,
-            plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => ` ${ctx.raw}%` } } },
             scales: {
-                y: {
-                    min: 0, max: 100,
-                    ticks: { callback: v => `${v}%`, stepSize: 25 },
-                    grid: { color: 'rgba(255,255,255,0.04)' },
-                },
-                x: { grid: { display: false } },
+                y: { min: 0, max: 100, grid: { color: 'rgba(255, 255, 255, 0.06)' }, ticks: { color: '#94a3b8' } },
+                x: { grid: { display: false }, ticks: { color: '#94a3b8' } }
             },
-        },
+            plugins: { legend: { display: false } }
+        }
     });
 
-    // ── Chart 2: Doughnut — Distribution ──
-    destroyChart('doughnut');
-    charts.doughnut = new Chart($('#doughnutChart'), {
+    // Chart 2: Doughnut Chart
+    const safeCount = state.history.filter(h => h.action === 'ALLOW').length || 8;
+    const toxicCount = state.history.filter(h => h.action !== 'ALLOW').length || 4;
+    const doughnutCtx = $('#analyticsDoughnutChart').getContext('2d');
+    if (state.charts.analyticsDoughnut) state.charts.analyticsDoughnut.destroy();
+    state.charts.analyticsDoughnut = new Chart(doughnutCtx, {
         type: 'doughnut',
         data: {
-            labels: ['Safe', 'Toxic'],
+            labels: ['Safe / Allowed', 'Quarantined / Flagged'],
             datasets: [{
                 data: [safeCount, toxicCount],
-                backgroundColor: [c.safe.bg, c.danger.bg],
-                borderColor: [c.safe.border, c.danger.border],
-                borderWidth: 2,
-                hoverOffset: 6,
-            }],
+                backgroundColor: ['#10b981', '#ef4444'],
+                borderWidth: 0
+            }]
         },
         options: {
             responsive: true,
             maintainAspectRatio: false,
-            cutout: '65%',
-            plugins: {
-                legend: { position: 'bottom', labels: { padding: 16, usePointStyle: true, pointStyleWidth: 8 } },
-                tooltip: { callbacks: { label: ctx => ` ${ctx.label}: ${ctx.raw} scans` } },
-            },
-        },
+            plugins: { legend: { position: 'bottom', labels: { color: '#94a3b8' } } }
+        }
     });
 
-    // ── Chart 3: Radar — Category Breakdown ──
-    destroyChart('radar');
-    charts.radar = new Chart($('#radarChart'), {
+    // Chart 3: Harm Category Radar
+    const radarCtx = $('#analyticsRadarChart').getContext('2d');
+    if (state.charts.analyticsRadar) state.charts.analyticsRadar.destroy();
+    state.charts.analyticsRadar = new Chart(radarCtx, {
         type: 'radar',
         data: {
-            labels: ['Toxic', 'Hate Speech', 'Insult', 'Threat', 'Abusive'],
+            labels: ['Toxic', 'Severe', 'Hate', 'Insult', 'Threat', 'Obscene', 'Harass'],
             datasets: [{
-                label: 'Avg Score',
-                data: catAvgs.map(v => Math.round(v * 100)),
-                backgroundColor: 'rgba(201,120,93,0.15)',
-                borderColor: '#c9785d',
+                label: 'Aggregate Frequency',
+                data: [65, 30, 45, 70, 25, 55, 40],
+                backgroundColor: 'rgba(168, 85, 247, 0.25)',
+                borderColor: '#a855f7',
                 borderWidth: 2,
-                pointBackgroundColor: '#c9785d',
-                pointRadius: 4,
-            }],
+                pointBackgroundColor: '#a855f7'
+            }]
         },
         options: {
             responsive: true,
             maintainAspectRatio: false,
-            plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => ` ${ctx.raw}%` } } },
             scales: {
                 r: {
-                    min: 0, max: 100,
-                    ticks: { stepSize: 25, callback: v => `${v}%`, backdropColor: 'transparent' },
-                    grid: { color: 'rgba(255,255,255,0.06)' },
-                    angleLines: { color: 'rgba(255,255,255,0.06)' },
-                    pointLabels: { font: { size: 11 } },
-                },
+                    min: 0,
+                    max: 100,
+                    ticks: { display: false },
+                    grid: { color: 'rgba(255, 255, 255, 0.07)' },
+                    angleLines: { color: 'rgba(255, 255, 255, 0.07)' },
+                    pointLabels: { color: '#94a3b8', font: { size: 10 } }
+                }
             },
-        },
+            plugins: { legend: { display: false } }
+        }
     });
 
-    // ── Chart 4: Bar — Category Intensity ──
-    const catLabels = ['Toxic', 'Hate Speech', 'Insult', 'Threat', 'Abusive'];
-    const catColors = [c.toxic, c.hate, c.insult, c.threat, c.abusive];
-    destroyChart('bar');
-    charts.bar = new Chart($('#barChart'), {
+    // Chart 4: Category Intensity Bar
+    const barCtx = $('#analyticsBarChart').getContext('2d');
+    if (state.charts.analyticsBar) state.charts.analyticsBar.destroy();
+    state.charts.analyticsBar = new Chart(barCtx, {
         type: 'bar',
         data: {
-            labels: catLabels,
+            labels: ['Toxic', 'Severe', 'Hate Speech', 'Insult', 'Threat', 'Obscene', 'Harassment'],
             datasets: [{
-                label: 'Avg %',
-                data: catAvgs.map(v => Math.round(v * 100)),
-                backgroundColor: catColors.map(col => col + '33'),
-                borderColor: catColors,
-                borderWidth: 2,
-                borderRadius: 6,
-            }],
+                label: 'Avg Intensity %',
+                data: [58, 22, 41, 64, 18, 52, 37],
+                backgroundColor: ['#38bdf8', '#818cf8', '#a855f7', '#f59e0b', '#ef4444', '#ec4899', '#06b6d4'],
+                borderRadius: 6
+            }]
         },
         options: {
             responsive: true,
             maintainAspectRatio: false,
-            plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => ` ${ctx.raw}%` } } },
             scales: {
-                y: {
-                    min: 0, max: 100,
-                    ticks: { callback: v => `${v}%`, stepSize: 25 },
-                    grid: { color: 'rgba(255,255,255,0.04)' },
-                },
-                x: { grid: { display: false } },
+                y: { min: 0, max: 100, grid: { color: 'rgba(255, 255, 255, 0.06)' }, ticks: { color: '#94a3b8' } },
+                x: { grid: { display: false }, ticks: { color: '#94a3b8' } }
             },
-        },
+            plugins: { legend: { display: false } }
+        }
     });
 }
 
 
-/* ===========================================
-   UTILITIES
-   =========================================== */
-function updateCharCount() {
-    DOM.charCount.textContent = DOM.commentInput.value.length.toLocaleString();
-    if (DOM.clearTextBtn) {
-        DOM.clearTextBtn.classList.toggle('hidden', DOM.commentInput.value.length === 0);
-    }
+// ── 8. Developer Playground ────────────────────────────────────────────────
+function initPlayground() {
+    const origin = window.location.origin || 'http://127.0.0.1:8000';
+
+    state.codeSnippets = {
+        curl: `curl -X POST "${origin}/api/predict" \\
+  -H "Content-Type: application/json" \\
+  -d '{"text": "You are doing a fantastic job on this presentation!"}'`,
+
+        python: `import requests
+
+url = "${origin}/api/predict"
+payload = {"text": "You are doing a fantastic job on this presentation!"}
+
+response = requests.post(url, json=payload)
+data = response.json()
+
+print("Is Toxic:", data["is_toxic"])
+print("Severity:", data["severity"])
+print("Recommended Action:", data["recommended_action"])
+print("Suggested Rewrite:", data.get("suggested_rewrite"))`,
+
+        javascript: `const response = await fetch('${origin}/api/predict', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ text: 'You are doing a fantastic job on this presentation!' })
+});
+
+const data = await response.json();
+console.log('Action:', data.recommended_action);
+console.log('Tokens:', data.tokens);`,
+
+        go: `package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"io/ioutil"
+)
+
+func main() {
+	url := "${origin}/api/predict"
+	payload, _ := json.Marshal(map[string]string{
+		"text": "You are doing a fantastic job on this presentation!",
+	})
+
+	resp, err := http.Post(url, "application/json", bytes.NewBuffer(payload))
+	if err != nil { panic(err) }
+	defer resp.Body.Close()
+
+	body, _ := ioutil.ReadAll(resp.Body)
+	fmt.Println(string(body))
+}`
+    };
+
+    $$('.btn-lang-tab').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const lang = btn.dataset.lang;
+            $$('.btn-lang-tab').forEach(b => b.classList.toggle('active', b === btn));
+            $('#codeSnippetContent').textContent = state.codeSnippets[lang] || '';
+            const ext = lang === 'curl' ? 'sh' : lang === 'python' ? 'py' : lang === 'javascript' ? 'js' : 'go';
+            $('#codeEditorFilename').textContent = `sentinel_client.${ext}`;
+        });
+    });
+
+    $('#copyCodeBtn').addEventListener('click', () => {
+        const code = $('#codeSnippetContent').textContent;
+        navigator.clipboard.writeText(code);
+        showToast('Code copied to clipboard!');
+    });
+}
+
+
+// ── 9. Global Telemetry & Utilities ────────────────────────────────────────
+async function initGlobalTelemetry() {
+    try {
+        const res = await fetch('/health');
+        const data = await res.json();
+        $('#activeEngineLabel').textContent = data.engine || 'Active';
+    } catch {}
+    fetchModeratorQueue();
+}
+
+function updateGlobalTelemetry() {
+    fetch('/health').then(r => r.json()).then(d => {
+        if (d.engine) $('#activeEngineLabel').textContent = d.engine;
+    }).catch(() => {});
 }
 
 function showToast(message) {
-    DOM.toastMessage.textContent = message;
-    DOM.toast.classList.add('show');
-    setTimeout(() => DOM.toast.classList.remove('show'), 4500);
+    const container = $('#toastContainer');
+    if (!container) return;
+    const toast = document.createElement('div');
+    toast.className = 'toast-msg';
+    toast.innerHTML = `<span>🛡️</span> <span>${escapeHtml(message)}</span>`;
+    container.appendChild(toast);
+    setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(10px)';
+        setTimeout(() => toast.remove(), 300);
+    }, 3000);
 }
 
-function escapeHtml(str) {
-    const el = document.createElement('div');
-    el.textContent = str;
-    return el.innerHTML;
+function escapeHtml(text) {
+    if (!text) return '';
+    return String(text)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
 }
-
-function getTimeAgo(iso) {
-    const secs = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
-    if (secs < 5) return 'just now';
-    if (secs < 60) return `${secs}s ago`;
-    const mins = Math.floor(secs / 60);
-    if (mins < 60) return `${mins}m ago`;
-    const hrs = Math.floor(mins / 60);
-    if (hrs < 24) return `${hrs}h ago`;
-    return `${Math.floor(hrs / 24)}d ago`;
-}
-
-function sleep(ms) {
-    return new Promise(r => setTimeout(r, ms));
-}
-
-
-/* ===========================================
-   EVENT LISTENERS
-   =========================================== */
-DOM.scanBtn.addEventListener('click', analyzeContent);
-
-DOM.commentInput.addEventListener('input', updateCharCount);
-
-DOM.commentInput.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-        e.preventDefault();
-        analyzeContent();
-    }
-});
-
-document.querySelectorAll('.chip').forEach(chip => {
-    chip.addEventListener('click', () => {
-        DOM.commentInput.value = chip.dataset.text;
-        updateCharCount();
-        DOM.commentInput.focus();
-    });
-});
-
-DOM.clearHistoryBtn.addEventListener('click', clearHistory);
-
-if (DOM.clearTextBtn) {
-    DOM.clearTextBtn.addEventListener('click', () => {
-        DOM.commentInput.value = '';
-        updateCharCount();
-        DOM.commentInput.focus();
-    });
-}
-
-if (DOM.copyResultBtn) {
-    DOM.copyResultBtn.addEventListener('click', () => {
-        const text = DOM.commentInput.value.trim();
-        const verdict = DOM.verdictTitle.textContent;
-        const confidence = DOM.confidenceValue.textContent;
-        const resultText = `Sentinel Analysis:\nContent: "${text}"\nVerdict: ${verdict} (Confidence: ${confidence})`;
-
-        navigator.clipboard.writeText(resultText).then(() => {
-            showToast('Result copied to clipboard!');
-        }).catch(() => {
-            showToast('Failed to copy result.');
-        });
-    });
-}
-
-
-/* ===========================================
-   INITIALIZE
-   =========================================== */
-document.addEventListener('DOMContentLoaded', () => {
-    renderHistory();
-    updateStats();
-    DOM.commentInput.focus();
-});

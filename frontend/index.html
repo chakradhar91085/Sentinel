@@ -3,268 +3,767 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sentinel — AI Toxicity Detection</title>
-    <meta name="description" content="Real-time AI-powered content moderation using DistilBERT transformer technology. Analyze text toxicity instantly.">
+    <title>Sentinel — AI Content Safety & Toxicity Intelligence Platform</title>
+    <meta name="description" content="Enterprise-grade AI toxicity detection, word-level explainability (XAI), tone reformulation, and live stream moderation.">
+    
+    <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+    
+    <!-- Chart.js -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+    
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <div class="container">
-        <!-- Header -->
-        <header class="header">
-            <div class="brand">
-                <h1>Sentinel</h1>
+    <!-- App Shell Wrapper -->
+    <div class="app-layout">
+        
+        <!-- Top Navigation Header -->
+        <header class="top-bar">
+            <div class="brand-area">
+                <div class="brand-logo">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                        <path d="M12 8v4"/>
+                        <path d="M12 16h.01"/>
+                    </svg>
+                </div>
+                <div class="brand-title">
+                    <h2>Sentinel <span class="brand-tag">AI Safety Suite</span></h2>
+                </div>
             </div>
-            <div class="header-stats">
-                <div class="header-stat">
-                    <span class="header-stat-value" id="totalScans">0</span>
-                    <span class="header-stat-label">scans</span>
+
+            <!-- Global Live Telemetry Ribbon -->
+            <div class="telemetry-bar">
+                <div class="telemetry-item">
+                    <span class="pulse-indicator online"></span>
+                    <span class="telemetry-label">Engine:</span>
+                    <span class="telemetry-val" id="activeEngineLabel">DistilBERT Transformer</span>
                 </div>
-                <div class="header-stat-divider"></div>
-                <div class="header-stat">
-                    <span class="header-stat-value" id="avgScore">—</span>
-                    <span class="header-stat-label">avg</span>
+                <div class="telemetry-item">
+                    <span class="telemetry-label">Policy:</span>
+                    <span class="telemetry-badge" id="activePolicyBadge">Standard</span>
                 </div>
+                <div class="telemetry-item">
+                    <span class="telemetry-label">Queue:</span>
+                    <span class="telemetry-val highlight" id="globalQueueCount">0</span>
+                </div>
+            </div>
+
+            <!-- Quick Action Links -->
+            <div class="top-actions">
+                <a href="/docs" target="_blank" class="btn-top-link" title="Open Interactive Swagger API Documentation">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+                    API Docs
+                </a>
+                <button class="btn-top-theme" id="themeToggleBtn" aria-label="Toggle Theme" title="Toggle Light/Dark Theme">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+                </button>
             </div>
         </header>
 
-        <!-- Tab Navigation -->
-        <nav class="tab-nav" role="tablist">
-            <button class="tab-btn active" id="tab-scanner-btn" role="tab" aria-selected="true" aria-controls="tab-scanner">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                Scanner
+        <!-- Primary Navigation Tabs -->
+        <nav class="main-nav-tabs" role="tablist">
+            <button class="nav-tab active" data-tab="studio" role="tab" aria-selected="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                Studio & XAI Scanner
             </button>
-            <button class="tab-btn" id="tab-analytics-btn" role="tab" aria-selected="false" aria-controls="tab-analytics">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+            <button class="nav-tab" data-tab="stream" role="tab" aria-selected="false">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                Live Stream Simulator
+                <span class="tab-pill-live">LIVE</span>
+            </button>
+            <button class="nav-tab" data-tab="batch" role="tab" aria-selected="false">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M12 18v-6"/><path d="m9 15 3 3 3-3"/></svg>
+                Batch Dataset Ingestion
+            </button>
+            <button class="nav-tab" data-tab="queue" role="tab" aria-selected="false">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="m9 12 2 2 4-4"/></svg>
+                Moderator Queue (HITL)
+                <span class="tab-pill-count" id="tabQueueBadge">0</span>
+            </button>
+            <button class="nav-tab" data-tab="policy" role="tab" aria-selected="false">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                Policy Rules
+            </button>
+            <button class="nav-tab" data-tab="analytics" data-tab-analytics="true" role="tab" aria-selected="false">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
                 Analytics
+            </button>
+            <button class="nav-tab" data-tab="playground" role="tab" aria-selected="false">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+                API Playground
             </button>
         </nav>
 
-        <!-- ═══════════════════════════════════════════ -->
-        <!-- TAB: SCANNER                               -->
-        <!-- ═══════════════════════════════════════════ -->
-        <div id="tab-scanner" role="tabpanel">
-            <!-- Main Card -->
-            <main class="main-card" id="mainCard">
-                <!-- Scanner Section -->
-                <section class="scanner">
-                    <div class="section-label">
-                        <span>Content Scanner</span>
-                    </div>
-
-                    <div class="textarea-wrapper" id="textareaWrapper">
-                        <button class="btn-clear-text hidden" id="clearTextBtn" aria-label="Clear text" title="Clear text">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-                        </button>
-                        <textarea
-                            id="commentInput"
-                            placeholder="What would you like to check?"
-                            maxlength="5000"
-                            spellcheck="false"
-                        ></textarea>
-                        <div class="textarea-footer">
-                            <span class="char-counter"><span id="charCount">0</span> / 5,000</span>
-                        </div>
-                    </div>
-
-                    <div class="quick-tests">
-                        <button class="chip chip-safe" data-text="You're doing great, keep up the amazing work! I really appreciate your contributions to the team.">friendly</button>
-                        <button class="chip chip-danger" data-text="You are the worst person ever, I absolutely despise everything about you and wish you'd disappear.">hostile</button>
-                        <button class="chip chip-neutral" data-text="The quarterly earnings report indicates a 12% increase in revenue compared to the previous fiscal year.">neutral</button>
-                        <button class="chip chip-warn" data-text="Shut up you stupid idiot, nobody cares about your dumb opinions. Just stop talking already.">harsh</button>
-                    </div>
-
-                    <button id="scanBtn" class="btn-scan">
-                        <div class="btn-scan-content" id="btnContent">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                                <circle cx="11" cy="11" r="8"/>
-                                <line x1="21" y1="21" x2="16.65" y2="16.65"/>
-                            </svg>
-                            <span>Analyze</span>
-                        </div>
-                        <div class="btn-scan-loading hidden" id="btnLoading">
-                            <div class="dot-pulse">
-                                <div class="dot"></div>
-                                <div class="dot"></div>
-                                <div class="dot"></div>
-                            </div>
-                            <span>Scanning…</span>
-                        </div>
-                    </button>
-                </section>
-
-                <!-- Divider -->
-                <div class="section-divider" id="resultsDivider"></div>
-
-                <!-- Results Section -->
-                <section class="results" id="resultsSection">
-                    <div class="section-label">
-                        <span>Result</span>
-                    </div>
-
-                    <div class="results-grid">
-                        <!-- Multi-Label Bars -->
-                        <div class="multi-label-card" id="multiLabelCard">
-                            <div class="label-row">
-                                <div class="label-header"><span>Toxic</span><span id="val-toxic">0%</span></div>
-                                <div class="label-track"><div class="label-fill" id="bar-toxic"></div></div>
-                            </div>
-                            <div class="label-row">
-                                <div class="label-header"><span>Hate Speech</span><span id="val-hate_speech">0%</span></div>
-                                <div class="label-track"><div class="label-fill" id="bar-hate_speech"></div></div>
-                            </div>
-                            <div class="label-row">
-                                <div class="label-header"><span>Insult</span><span id="val-insult">0%</span></div>
-                                <div class="label-track"><div class="label-fill" id="bar-insult"></div></div>
-                            </div>
-                            <div class="label-row">
-                                <div class="label-header"><span>Threat</span><span id="val-threat">0%</span></div>
-                                <div class="label-track"><div class="label-fill" id="bar-threat"></div></div>
-                            </div>
-                            <div class="label-row">
-                                <div class="label-header"><span>Abusive</span><span id="val-abusive">0%</span></div>
-                                <div class="label-track"><div class="label-fill" id="bar-abusive"></div></div>
-                            </div>
-                        </div>
-
-                        <!-- Verdict -->
-                        <div class="verdict-card" id="verdictCard">
-                            <div class="verdict-header">
-                                <div>
-                                    <h3 class="verdict-title" id="verdictTitle">Safe Content</h3>
-                                    <p class="verdict-desc" id="verdictDesc">This content appears to be safe and non-harmful.</p>
+        <!-- Main Content Area -->
+        <main class="content-container">
+            
+            <!-- ════════════════════════════════════════════════════════════ -->
+            <!-- TAB 1: STUDIO & XAI SCANNER                                 -->
+            <!-- ════════════════════════════════════════════════════════════ -->
+            <section id="view-studio" class="tab-view active">
+                <div class="studio-grid">
+                    
+                    <!-- Left Column: Input & Controls -->
+                    <div class="studio-input-col">
+                        <div class="card glass-panel">
+                            <div class="card-header">
+                                <span class="card-title">Input Content</span>
+                                <div class="header-tools">
+                                    <span class="shortcut-hint">Ctrl + Enter to scan</span>
+                                    <button id="clearInputBtn" class="btn-mini" title="Clear text">Clear</button>
                                 </div>
-                                <button id="copyResultBtn" class="btn-icon" aria-label="Copy result" title="Copy Result">
-                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 20 0 0 1-2-2V4a2 20 0 0 1 2-2h9a2 20 0 0 1 2 2v1"></path></svg>
+                            </div>
+
+                            <div class="textarea-container">
+                                <textarea id="mainCommentInput" placeholder="Enter or paste text, comments, chat messages, or reviews to analyze..." rows="5" maxlength="5000"></textarea>
+                                <div class="textarea-footer">
+                                    <span id="charCountDisplay" class="char-count">0 / 5,000</span>
+                                </div>
+                            </div>
+
+                            <!-- Sample Prompts / Quick Presets -->
+                            <div class="quick-pills-row">
+                                <span class="pill-label">Presets:</span>
+                                <button class="pill-preset safe" data-text="You are doing a fantastic job on this presentation, thank you so much for your effort!">Friendly</button>
+                                <button class="pill-preset critique" data-text="This PR has several memory leak issues that need to be refactored before we can merge.">Constructive Critique</button>
+                                <button class="pill-preset warn" data-text="Shut up you absolute idiot, nobody cares about your stupid ideas. Just stop talking.">Harsh Insult</button>
+                                <button class="pill-preset danger" data-text="I will find where you live and destroy everything you care about. Watch your back.">Direct Threat</button>
+                                <button class="pill-preset hate" data-text="You disgusting scum, people like you don't belong in our community.">Hate & Slurs</button>
+                            </div>
+
+                            <div class="action-buttons-row">
+                                <button id="analyzeBtn" class="btn-primary-action">
+                                    <span class="btn-text">
+                                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                                        Analyze Toxicity & XAI
+                                    </span>
+                                    <span class="btn-loading hidden">
+                                        <span class="spinner-dot"></span>
+                                        Scanning text...
+                                    </span>
                                 </button>
                             </div>
-                            <div class="confidence-wrapper">
-                                <div class="confidence-label">
-                                    <span>Confidence</span>
-                                    <span id="confidenceValue">0%</span>
+                        </div>
+
+                        <!-- Explainability (XAI) Word Heatmap Card -->
+                        <div class="card glass-panel heatmap-card" id="heatmapCard">
+                            <div class="card-header">
+                                <div class="card-title-group">
+                                    <span class="card-title">Token Explainability Heatmap</span>
+                                    <span class="card-subtitle">Hover over highlighted tokens to view feature contributions</span>
                                 </div>
-                                <div class="confidence-track">
-                                    <div class="confidence-fill" id="confidenceFill"></div>
+                                <div class="heatmap-legend">
+                                    <span class="legend-dot critical"></span> Severe
+                                    <span class="legend-dot high"></span> High
+                                    <span class="legend-dot moderate"></span> Moderate
+                                    <span class="legend-dot safe"></span> Positive
+                                </div>
+                            </div>
+                            <div class="heatmap-container" id="tokenHeatmapView">
+                                <p class="placeholder-text">Run a scan above to visualize token contributions & word-level heatmaps.</p>
+                            </div>
+                        </div>
+
+                        <!-- AI Tone Reformulator / Polisher Card -->
+                        <div class="card glass-panel rewriter-card" id="rewriterCard">
+                            <div class="card-header">
+                                <div class="card-title-group">
+                                    <span class="card-title">AI Tone Reformulator</span>
+                                    <span class="card-subtitle">Constructive, non-toxic reformulation</span>
+                                </div>
+                                <button id="copyRewriteBtn" class="btn-mini" title="Copy suggested rewrite">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                                    Copy
+                                </button>
+                            </div>
+                            <div class="rewriter-body">
+                                <div class="rewrite-content" id="suggestedRewriteText">
+                                    <p class="placeholder-text">Non-toxic rewrite suggestions will appear here when toxic patterns are detected.</p>
+                                </div>
+                                <div class="rewrite-footer hidden" id="rewriteFooter">
+                                    <button id="applyRewriteBtn" class="btn-secondary-action">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+                                        Use This Polite Version
+                                    </button>
                                 </div>
                             </div>
                         </div>
-                    </div>
-                </section>
-            </main>
 
-            <!-- History Section -->
-            <section class="history-section" id="historySection">
-                <div class="history-header">
-                    <h3 class="history-title">Recent</h3>
-                    <button id="clearHistoryBtn" class="btn-clear">Clear</button>
+                    </div>
+
+                    <!-- Right Column: Verdict, Gauges & Multi-Label Breakdown -->
+                    <div class="studio-output-col">
+                        
+                        <!-- Moderation Decision Banner -->
+                        <div class="card glass-panel verdict-banner safe" id="verdictBanner">
+                            <div class="verdict-main">
+                                <div class="verdict-badge-row">
+                                    <span class="action-pill allow" id="actionPill">ALLOW</span>
+                                    <span class="latency-pill" id="latencyPill">0 ms</span>
+                                </div>
+                                <h3 class="verdict-heading" id="verdictHeading">Clean & Safe Content</h3>
+                                <p class="verdict-detail" id="verdictDetail">No harmful or policy-violating patterns detected.</p>
+                            </div>
+
+                            <!-- Overall Risk Gauge -->
+                            <div class="risk-gauge-box">
+                                <div class="gauge-header">
+                                    <span>Overall Toxicity Score</span>
+                                    <span class="gauge-number" id="overallScoreNumber">0%</span>
+                                </div>
+                                <div class="gauge-track">
+                                    <div class="gauge-fill safe" id="overallScoreBar" style="width: 0%;"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Multi-Dimensional Category Breakdown -->
+                        <div class="card glass-panel categories-card">
+                            <div class="card-header">
+                                <span class="card-title">Category Intensity Breakdown</span>
+                                <span class="card-subtitle">Multi-label classifier</span>
+                            </div>
+                            <div class="category-bars-list" id="categoryBarsList">
+                                <!-- Toxic -->
+                                <div class="cat-bar-item">
+                                    <div class="cat-bar-label">
+                                        <span class="cat-name">Toxic</span>
+                                        <span class="cat-pct" id="cat-val-toxic">0.0%</span>
+                                    </div>
+                                    <div class="cat-track"><div class="cat-fill" id="cat-bar-toxic" style="width: 0%;"></div></div>
+                                </div>
+                                <!-- Severe Toxic -->
+                                <div class="cat-bar-item">
+                                    <div class="cat-bar-label">
+                                        <span class="cat-name">Severe Toxic</span>
+                                        <span class="cat-pct" id="cat-val-severe_toxic">0.0%</span>
+                                    </div>
+                                    <div class="cat-track"><div class="cat-fill" id="cat-bar-severe_toxic" style="width: 0%;"></div></div>
+                                </div>
+                                <!-- Hate Speech -->
+                                <div class="cat-bar-item">
+                                    <div class="cat-bar-label">
+                                        <span class="cat-name">Hate Speech</span>
+                                        <span class="cat-pct" id="cat-val-hate_speech">0.0%</span>
+                                    </div>
+                                    <div class="cat-track"><div class="cat-fill" id="cat-bar-hate_speech" style="width: 0%;"></div></div>
+                                </div>
+                                <!-- Insult -->
+                                <div class="cat-bar-item">
+                                    <div class="cat-bar-label">
+                                        <span class="cat-name">Insult</span>
+                                        <span class="cat-pct" id="cat-val-insult">0.0%</span>
+                                    </div>
+                                    <div class="cat-track"><div class="cat-fill" id="cat-bar-insult" style="width: 0%;"></div></div>
+                                </div>
+                                <!-- Threat -->
+                                <div class="cat-bar-item">
+                                    <div class="cat-bar-label">
+                                        <span class="cat-name">Threat</span>
+                                        <span class="cat-pct" id="cat-val-threat">0.0%</span>
+                                    </div>
+                                    <div class="cat-track"><div class="cat-fill" id="cat-bar-threat" style="width: 0%;"></div></div>
+                                </div>
+                                <!-- Obscene -->
+                                <div class="cat-bar-item">
+                                    <div class="cat-bar-label">
+                                        <span class="cat-name">Obscene / Profanity</span>
+                                        <span class="cat-pct" id="cat-val-obscene">0.0%</span>
+                                    </div>
+                                    <div class="cat-track"><div class="cat-fill" id="cat-bar-obscene" style="width: 0%;"></div></div>
+                                </div>
+                                <!-- Harassment -->
+                                <div class="cat-bar-item">
+                                    <div class="cat-bar-label">
+                                        <span class="cat-name">Harassment</span>
+                                        <span class="cat-pct" id="cat-val-harassment">0.0%</span>
+                                    </div>
+                                    <div class="cat-track"><div class="cat-fill" id="cat-bar-harassment" style="width: 0%;"></div></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Multi-Label Radar Chart Widget -->
+                        <div class="card glass-panel radar-widget-card">
+                            <div class="card-header">
+                                <span class="card-title">Threat Fingerprint</span>
+                                <span class="card-subtitle">Harm vector visualization</span>
+                            </div>
+                            <div class="radar-chart-box">
+                                <canvas id="singleScanRadarChart"></canvas>
+                            </div>
+                        </div>
+
+                    </div>
                 </div>
-                <div class="history-list" id="historyList"></div>
+
+                <!-- Recent History Section -->
+                <div class="card glass-panel history-panel">
+                    <div class="card-header">
+                        <div class="card-title-group">
+                            <span class="card-title">Scan Audit History</span>
+                            <span class="card-subtitle">Cached local session records</span>
+                        </div>
+                        <div class="header-tools">
+                            <button id="clearHistoryBtn" class="btn-mini">Clear History</button>
+                        </div>
+                    </div>
+                    <div class="history-list-view" id="studioHistoryList">
+                        <p class="placeholder-text">No scans in this session yet.</p>
+                    </div>
+                </div>
             </section>
-        </div>
 
-        <!-- ═══════════════════════════════════════════ -->
-        <!-- TAB: ANALYTICS                             -->
-        <!-- ═══════════════════════════════════════════ -->
-        <div id="tab-analytics" class="hidden" role="tabpanel">
 
-            <!-- Empty state -->
-            <div class="analytics-empty" id="analyticsEmpty">
-                <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-                <p>Run a few scans to generate insights</p>
-            </div>
+            <!-- ════════════════════════════════════════════════════════════ -->
+            <!-- TAB 2: LIVE STREAM SIMULATOR                                -->
+            <!-- ════════════════════════════════════════════════════════════ -->
+            <section id="view-stream" class="tab-view hidden">
+                <div class="stream-layout">
+                    <!-- Stream Controls & Live Telemetry -->
+                    <div class="card glass-panel stream-controls-card">
+                        <div class="stream-controls-header">
+                            <div>
+                                <h3 class="card-title">Live Chat Stream Auto-Moderator</h3>
+                                <p class="card-subtitle">Real-time simulated multi-platform social stream with instant auto-actions</p>
+                            </div>
+                            <div class="stream-btn-group">
+                                <button id="streamToggleBtn" class="btn-primary-action sm">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                                    <span id="streamToggleText">Start Stream</span>
+                                </button>
+                                <button id="injectRaidBtn" class="btn-danger-action sm" title="Inject a surge of hostile comments to test auto-moderation">
+                                    ⚡ Inject Toxic Surge
+                                </button>
+                                <button id="clearStreamBtn" class="btn-mini">Clear Feed</button>
+                            </div>
+                        </div>
 
-            <!-- Dashboard -->
-            <div class="dashboard" id="dashboard">
-
-                <!-- Summary Stat Cards -->
-                <div class="stat-cards">
-                    <div class="stat-card">
-                        <span class="stat-card-value" id="stat-total">0</span>
-                        <span class="stat-card-label">Total Scans</span>
+                        <!-- Live Metrics -->
+                        <div class="stream-metrics-bar">
+                            <div class="stream-metric">
+                                <span class="metric-num" id="streamProcessedCount">0</span>
+                                <span class="metric-lbl">Comments Ingested</span>
+                            </div>
+                            <div class="stream-metric">
+                                <span class="metric-num danger" id="streamFlaggedCount">0</span>
+                                <span class="metric-lbl">Flagged / Quarantined</span>
+                            </div>
+                            <div class="stream-metric">
+                                <span class="metric-num highlight" id="streamToxicityRate">0.0%</span>
+                                <span class="metric-lbl">Stream Toxicity Rate</span>
+                            </div>
+                            <div class="stream-metric">
+                                <span class="metric-num" id="streamThroughput">0 /s</span>
+                                <span class="metric-lbl">Throughput</span>
+                            </div>
+                        </div>
                     </div>
-                    <div class="stat-card">
-                        <span class="stat-card-value" id="stat-toxic-count">0</span>
-                        <span class="stat-card-label">Toxic Detected</span>
-                    </div>
-                    <div class="stat-card">
-                        <span class="stat-card-value" id="stat-avg">—</span>
-                        <span class="stat-card-label">Avg Toxicity</span>
-                    </div>
-                    <div class="stat-card">
-                        <span class="stat-card-value" id="stat-peak">—</span>
-                        <span class="stat-card-label">Peak Score</span>
+
+                    <!-- Live Feed Area -->
+                    <div class="card glass-panel stream-feed-card">
+                        <div class="stream-feed-header">
+                            <span>Live Incoming Activity Feed</span>
+                            <span class="feed-status"><span class="pulse-indicator online"></span> Listening to WebSocket Stream</span>
+                        </div>
+                        <div class="stream-feed-list" id="streamFeedList">
+                            <!-- Stream items will be dynamically injected here -->
+                        </div>
                     </div>
                 </div>
+            </section>
 
-                <!-- Charts Grid -->
-                <div class="charts-grid">
 
-                    <!-- Chart 1: Toxicity Over Time -->
-                    <div class="chart-card chart-card--wide">
-                        <div class="chart-card-header">
-                            <span class="chart-title">Toxicity Over Time</span>
-                            <span class="chart-subtitle">Last 20 scans</span>
+            <!-- ════════════════════════════════════════════════════════════ -->
+            <!-- TAB 3: BATCH DATASET INGESTION                              -->
+            <!-- ════════════════════════════════════════════════════════════ -->
+            <section id="view-batch" class="tab-view hidden">
+                <div class="batch-layout">
+                    
+                    <!-- Upload Dropzone & Controls -->
+                    <div class="card glass-panel batch-upload-card">
+                        <div class="card-header">
+                            <div>
+                                <h3 class="card-title">Bulk Dataset Moderation</h3>
+                                <p class="card-subtitle">Ingest and scan hundreds of comments from CSV or JSON files</p>
+                            </div>
+                            <div class="batch-actions">
+                                <button id="loadSampleBatchBtn" class="btn-secondary-action sm">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                                    Load Sample Dataset (12 Comments)
+                                </button>
+                                <button id="exportBatchResultsBtn" class="btn-primary-action sm hidden">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                                    Export CSV Report
+                                </button>
+                            </div>
                         </div>
-                        <div class="chart-body">
-                            <canvas id="lineChart"></canvas>
+
+                        <!-- Dropzone -->
+                        <div class="dropzone" id="batchDropzone">
+                            <input type="file" id="batchFileInput" accept=".csv,.json,.txt" class="file-input-hidden">
+                            <div class="dropzone-content">
+                                <div class="dropzone-icon">
+                                    <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                                </div>
+                                <h4 class="dropzone-title">Drag & drop CSV or JSON file here</h4>
+                                <p class="dropzone-desc">Supports `.csv` (with comment_text column) or `.json` arrays</p>
+                                <button class="btn-browse-file" id="browseFileBtn">Browse Files</button>
+                            </div>
+                        </div>
+
+                        <!-- Progress Bar (hidden during idle) -->
+                        <div class="batch-progress-wrapper hidden" id="batchProgressWrapper">
+                            <div class="progress-info">
+                                <span id="batchProgressLabel">Analyzing items...</span>
+                                <span id="batchProgressPct">0%</span>
+                            </div>
+                            <div class="progress-bar-track">
+                                <div class="progress-bar-fill" id="batchProgressBar" style="width: 0%;"></div>
+                            </div>
+                        </div>
+
+                        <!-- Summary Cards -->
+                        <div class="batch-summary-cards hidden" id="batchSummaryCards">
+                            <div class="stat-box">
+                                <span class="stat-title">Total Ingested</span>
+                                <span class="stat-value" id="batchTotalVal">0</span>
+                            </div>
+                            <div class="stat-box">
+                                <span class="stat-title">Toxic Detected</span>
+                                <span class="stat-value danger" id="batchToxicVal">0</span>
+                            </div>
+                            <div class="stat-box">
+                                <span class="stat-title">Toxicity Rate</span>
+                                <span class="stat-value highlight" id="batchRateVal">0%</span>
+                            </div>
+                            <div class="stat-box">
+                                <span class="stat-title">Quarantined</span>
+                                <span class="stat-value warning" id="batchQuarantineVal">0</span>
+                            </div>
                         </div>
                     </div>
 
-                    <!-- Chart 2: Safe vs Toxic Distribution -->
-                    <div class="chart-card">
-                        <div class="chart-card-header">
-                            <span class="chart-title">Distribution</span>
-                            <span class="chart-subtitle">Safe vs. Toxic</span>
+                    <!-- Batch Results Table -->
+                    <div class="card glass-panel batch-table-card hidden" id="batchTableCard">
+                        <div class="table-toolbar">
+                            <span class="card-title">Processed Batch Results</span>
+                            <div class="table-filters">
+                                <select id="batchFilterStatus" class="filter-select">
+                                    <option value="ALL">All Statuses</option>
+                                    <option value="TOXIC">Toxic Only</option>
+                                    <option value="SAFE">Safe Only</option>
+                                    <option value="QUARANTINE">Quarantined Only</option>
+                                </select>
+                            </div>
                         </div>
-                        <div class="chart-body chart-body--sm">
-                            <canvas id="doughnutChart"></canvas>
-                        </div>
-                    </div>
-
-                    <!-- Chart 3: Category Breakdown -->
-                    <div class="chart-card">
-                        <div class="chart-card-header">
-                            <span class="chart-title">Category Breakdown</span>
-                            <span class="chart-subtitle">Average across all scans</span>
-                        </div>
-                        <div class="chart-body chart-body--sm">
-                            <canvas id="radarChart"></canvas>
-                        </div>
-                    </div>
-
-                    <!-- Chart 4: Category Comparison Bar Chart -->
-                    <div class="chart-card chart-card--wide">
-                        <div class="chart-card-header">
-                            <span class="chart-title">Category Intensity</span>
-                            <span class="chart-subtitle">Average score per toxicity type</span>
-                        </div>
-                        <div class="chart-body">
-                            <canvas id="barChart"></canvas>
+                        <div class="table-responsive">
+                            <table class="data-table" id="batchDataTable">
+                                <thead>
+                                    <tr>
+                                        <th width="60">ID</th>
+                                        <th>Comment Text</th>
+                                        <th width="120">Score</th>
+                                        <th width="140">Severity</th>
+                                        <th width="140">Action</th>
+                                        <th width="180">Top Risk Category</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="batchTableBody">
+                                    <!-- Populated via JS -->
+                                </tbody>
+                            </table>
                         </div>
                     </div>
 
                 </div>
-            </div>
-        </div>
+            </section>
+
+
+            <!-- ════════════════════════════════════════════════════════════ -->
+            <!-- TAB 4: MODERATOR REVIEW QUEUE (HITL)                        -->
+            <!-- ════════════════════════════════════════════════════════════ -->
+            <section id="view-queue" class="tab-view hidden">
+                <div class="queue-layout">
+                    <div class="card glass-panel">
+                        <div class="card-header">
+                            <div>
+                                <h3 class="card-title">Human-in-the-Loop (HITL) Moderation Queue</h3>
+                                <p class="card-subtitle">Review and adjudicate content flagged by Sentinel auto-moderation</p>
+                            </div>
+                            <button id="refreshQueueBtn" class="btn-mini">Refresh Queue</button>
+                        </div>
+
+                        <!-- Queue List View -->
+                        <div class="queue-list" id="queueListContainer">
+                            <p class="placeholder-text">Moderation queue is currently clear! Flagged items will appear here automatically.</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+
+            <!-- ════════════════════════════════════════════════════════════ -->
+            <!-- TAB 5: POLICY & RULES CONFIGURATOR                          -->
+            <!-- ════════════════════════════════════════════════════════════ -->
+            <section id="view-policy" class="tab-view hidden">
+                <div class="policy-layout">
+                    
+                    <!-- Presets Selection -->
+                    <div class="card glass-panel">
+                        <div class="card-header">
+                            <h3 class="card-title">Organizational Policy Presets</h3>
+                            <span class="card-subtitle">Choose a pre-tuned policy or customize your own</span>
+                        </div>
+                        <div class="preset-cards-grid">
+                            <div class="preset-card active" data-preset="standard">
+                                <div class="preset-badge">Standard</div>
+                                <h4>Standard Social</h4>
+                                <p>Balanced moderation suitable for public forums and general social media (0.50 baseline).</p>
+                            </div>
+                            <div class="preset-card" data-preset="enterprise">
+                                <div class="preset-badge">Strict Compliance</div>
+                                <h4>Enterprise Workplace</h4>
+                                <p>Strict thresholds for Slack, MS Teams, and customer support channels (0.35 baseline).</p>
+                            </div>
+                            <div class="preset-card" data-preset="gaming">
+                                <div class="preset-badge">Relaxed Slang</div>
+                                <h4>Gaming & Esports</h4>
+                                <p>Allows competitive trash talk & gaming banter, but strictly bans hate and threats.</p>
+                            </div>
+                            <div class="preset-card" data-preset="child_safe">
+                                <div class="preset-badge">Maximum Shield</div>
+                                <h4>K-12 Child Safe</h4>
+                                <p>Ultra-sensitive safety filter for educational apps and child communities (0.25 baseline).</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Fine-Grained Category Thresholds -->
+                    <div class="card glass-panel">
+                        <div class="card-header">
+                            <h3 class="card-title">Category Sensitivity Thresholds</h3>
+                            <span class="card-subtitle">Adjust the trigger sensitivity for each individual toxicity category</span>
+                        </div>
+                        <div class="sliders-grid">
+                            <div class="slider-group">
+                                <div class="slider-header">
+                                    <span>Global Toxicity Threshold</span>
+                                    <span class="slider-val" id="valSliderGlobal">0.50</span>
+                                </div>
+                                <input type="range" class="range-slider" id="sliderGlobal" min="0.1" max="0.9" step="0.05" value="0.50">
+                            </div>
+
+                            <div class="slider-group">
+                                <div class="slider-header">
+                                    <span>Hate Speech Sensitivity</span>
+                                    <span class="slider-val" id="valSliderHate">0.40</span>
+                                </div>
+                                <input type="range" class="range-slider" id="sliderHate" min="0.1" max="0.9" step="0.05" value="0.40">
+                            </div>
+
+                            <div class="slider-group">
+                                <div class="slider-header">
+                                    <span>Threat & Violence Sensitivity</span>
+                                    <span class="slider-val" id="valSliderThreat">0.30</span>
+                                </div>
+                                <input type="range" class="range-slider" id="sliderThreat" min="0.1" max="0.9" step="0.05" value="0.30">
+                            </div>
+
+                            <div class="slider-group">
+                                <div class="slider-header">
+                                    <span>Insult & Personal Attack</span>
+                                    <span class="slider-val" id="valSliderInsult">0.55</span>
+                                </div>
+                                <input type="range" class="range-slider" id="sliderInsult" min="0.1" max="0.9" step="0.05" value="0.55">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Custom Blocklists and Allowlists -->
+                    <div class="policy-lists-grid">
+                        <div class="card glass-panel">
+                            <div class="card-header">
+                                <h3 class="card-title">Custom Keyword Blocklist</h3>
+                                <span class="card-subtitle">Terms that trigger immediate action</span>
+                            </div>
+                            <div class="tags-input-box" id="blocklistTagsContainer">
+                                <!-- Tags rendered dynamically -->
+                            </div>
+                            <div class="add-tag-row">
+                                <input type="text" id="newBlocklistInput" placeholder="Add banned phrase..." class="tag-input">
+                                <button id="addBlocklistBtn" class="btn-mini">Add Word</button>
+                            </div>
+                        </div>
+
+                        <div class="card glass-panel">
+                            <div class="card-header">
+                                <h3 class="card-title">Custom Organization Allowlist</h3>
+                                <span class="card-subtitle">Terms always marked safe (e.g. domain jargon)</span>
+                            </div>
+                            <div class="tags-input-box" id="allowlistTagsContainer">
+                                <!-- Tags rendered dynamically -->
+                            </div>
+                            <div class="add-tag-row">
+                                <input type="text" id="newAllowlistInput" placeholder="Add approved phrase..." class="tag-input">
+                                <button id="addAllowlistBtn" class="btn-mini">Add Word</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="policy-save-bar">
+                        <button id="savePolicyBtn" class="btn-primary-action">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                            Apply & Save Policy Configuration
+                        </button>
+                    </div>
+
+                </div>
+            </section>
+
+
+            <!-- ════════════════════════════════════════════════════════════ -->
+            <!-- TAB 6: ANALYTICS & INTELLIGENCE DASHBOARD                   -->
+            <!-- ════════════════════════════════════════════════════════════ -->
+            <section id="view-analytics" class="tab-view hidden">
+                <div class="analytics-layout">
+                    
+                    <!-- KPI Cards -->
+                    <div class="kpi-grid">
+                        <div class="card glass-panel kpi-card">
+                            <span class="kpi-label">Total Invocations</span>
+                            <span class="kpi-number" id="analyticsTotalScans">0</span>
+                        </div>
+                        <div class="card glass-panel kpi-card">
+                            <span class="kpi-label">Toxic Content Caught</span>
+                            <span class="kpi-number danger" id="analyticsToxicCount">0</span>
+                        </div>
+                        <div class="card glass-panel kpi-card">
+                            <span class="kpi-label">System Toxicity Rate</span>
+                            <span class="kpi-number highlight" id="analyticsAvgScore">0%</span>
+                        </div>
+                        <div class="card glass-panel kpi-card">
+                            <span class="kpi-label">Rewrites Generated</span>
+                            <span class="kpi-number safe" id="analyticsRewritesCount">0</span>
+                        </div>
+                    </div>
+
+                    <!-- Charts Grid -->
+                    <div class="analytics-charts-grid">
+                        <!-- Chart 1: Toxicity Over Time -->
+                        <div class="card glass-panel chart-box wide">
+                            <div class="card-header">
+                                <span class="card-title">Toxicity Score Trend (Recent Scans)</span>
+                            </div>
+                            <div class="chart-canvas-wrapper">
+                                <canvas id="analyticsLineChart"></canvas>
+                            </div>
+                        </div>
+
+                        <!-- Chart 2: Safe vs Toxic Doughnut -->
+                        <div class="card glass-panel chart-box">
+                            <div class="card-header">
+                                <span class="card-title">Decision Distribution</span>
+                            </div>
+                            <div class="chart-canvas-wrapper">
+                                <canvas id="analyticsDoughnutChart"></canvas>
+                            </div>
+                        </div>
+
+                        <!-- Chart 3: Category Breakdown Radar -->
+                        <div class="card glass-panel chart-box">
+                            <div class="card-header">
+                                <span class="card-title">Harm Category Distribution</span>
+                            </div>
+                            <div class="chart-canvas-wrapper">
+                                <canvas id="analyticsRadarChart"></canvas>
+                            </div>
+                        </div>
+
+                        <!-- Chart 4: Category Intensity Bar -->
+                        <div class="card glass-panel chart-box wide">
+                            <div class="card-header">
+                                <span class="card-title">Average Intensity by Toxicity Category</span>
+                            </div>
+                            <div class="chart-canvas-wrapper">
+                                <canvas id="analyticsBarChart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </section>
+
+
+            <!-- ════════════════════════════════════════════════════════════ -->
+            <!-- TAB 7: DEVELOPER HUB & API PLAYGROUND                       -->
+            <!-- ════════════════════════════════════════════════════════════ -->
+            <section id="view-playground" class="tab-view hidden">
+                <div class="playground-layout">
+                    <div class="card glass-panel">
+                        <div class="card-header">
+                            <div>
+                                <h3 class="card-title">Developer Integration Playground</h3>
+                                <p class="card-subtitle">Generate production-ready API integration code in multiple languages</p>
+                            </div>
+                            <div class="lang-selector-group">
+                                <button class="btn-lang-tab active" data-lang="curl">cURL</button>
+                                <button class="btn-lang-tab" data-lang="python">Python</button>
+                                <button class="btn-lang-tab" data-lang="javascript">JavaScript</button>
+                                <button class="btn-lang-tab" data-lang="go">Go</button>
+                            </div>
+                        </div>
+
+                        <!-- Code Display Box -->
+                        <div class="code-editor-box">
+                            <div class="code-editor-header">
+                                <span class="code-editor-file" id="codeEditorFilename">sentinel_api.sh</span>
+                                <button id="copyCodeBtn" class="btn-mini">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                                    Copy Code
+                                </button>
+                            </div>
+                            <pre class="code-display"><code id="codeSnippetContent">curl -X POST "http://127.0.0.1:8000/api/predict" \
+  -H "Content-Type: application/json" \
+  -d '{"text": "You are doing a fantastic job on this presentation!"}'</code></pre>
+                        </div>
+
+                        <!-- Webhook Integration Guide -->
+                        <div class="webhook-guide-card">
+                            <h4>🤖 Discord / Slack Auto-Moderation Bot Webhook</h4>
+                            <p>Connect your Sentinel API endpoint to any Discord or Slack webhook to automatically quarantine offensive comments before they appear in public channels.</p>
+                            <pre class="code-display sm"><code># Discord Bot Auto-Moderation Snippet (Python discord.py)
+import discord, requests
+
+@client.event
+async def on_message(message):
+    if message.author.bot: return
+    res = requests.post("https://your-sentinel-app.hf.space/api/predict", json={"text": message.content}).json()
+    if res["is_toxic"] and res["recommended_action"] in ["QUARANTINE", "BLOCK"]:
+        await message.delete()
+        await message.channel.send(f"⚠️ {message.author.mention}, your message was flagged by Sentinel AI: {res['action_reason']}", delete_after=5)
+</code></pre>
+                        </div>
+
+                    </div>
+                </div>
+            </section>
+
+        </main>
 
         <!-- Footer -->
-        <footer class="footer">
-            <span>Sentinel</span>
+        <footer class="app-footer">
+            <span>Sentinel AI Safety Suite • Built for Enterprise Trust & Safety Teams</span>
         </footer>
+
     </div>
 
-    <!-- Toast -->
-    <div class="toast" id="toast">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="10"/>
-            <line x1="12" y1="8" x2="12" y2="12"/>
-            <line x1="12" y1="16" x2="12.01" y2="16"/>
-        </svg>
-        <span id="toastMessage">Error</span>
-    </div>
+    <!-- Global Toast Notification -->
+    <div class="toast-container" id="toastContainer"></div>
 
     <script src="script.js"></script>
 </body>
