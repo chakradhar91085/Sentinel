@@ -1,0 +1,28 @@
+{
+  "active_preset": "child_safe",
+  "custom_policy": {
+    "name": "K-12 / Child Safe",
+    "description": "High sensitivity filter for educational apps and child-friendly platforms.",
+    "global_threshold": 0.25,
+    "category_thresholds": {
+      "toxic": 0.25,
+      "severe_toxic": 0.15,
+      "hate_speech": 0.2,
+      "insult": 0.25,
+      "threat": 0.1,
+      "obscene": 0.15,
+      "harassment": 0.2
+    },
+    "auto_quarantine_threats": true,
+    "blocklist": [
+      "discord link",
+      "snapchat",
+      "meet in person"
+    ],
+    "allowlist": [
+      "homework",
+      "math test",
+      "recess"
+    ]
+  }
+}
