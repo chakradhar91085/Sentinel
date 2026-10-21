@@ -1,0 +1,241 @@
+{
+  "test_size": 15958,
+  "distilbert": {
+    "toxic": {
+      "precision": 0.824025974025974,
+      "recall": 0.8234912394548994,
+      "f1": 0.8237585199610516,
+      "auc": 0.98600559752693,
+      "threshold": 0.75,
+      "positives": 1541
+    },
+    "severe_toxic": {
+      "precision": 0.5,
+      "recall": 0.6766467065868264,
+      "f1": 0.5750636132315522,
+      "auc": 0.9882491997829432,
+      "threshold": 0.85,
+      "positives": 167
+    },
+    "obscene": {
+      "precision": 0.8238702201622248,
+      "recall": 0.8474374255065554,
+      "f1": 0.8354876615746181,
+      "auc": 0.9933397273170395,
+      "threshold": 0.85,
+      "positives": 839
+    },
+    "threat": {
+      "precision": 0.4864864864864865,
+      "recall": 0.7346938775510204,
+      "f1": 0.5853658536585366,
+      "auc": 0.9904180793569549,
+      "threshold": 0.4,
+      "positives": 49
+    },
+    "insult": {
+      "precision": 0.7546728971962616,
+      "recall": 0.8034825870646766,
+      "f1": 0.7783132530120482,
+      "auc": 0.9883513917150423,
+      "threshold": 0.8,
+      "positives": 804
+    },
+    "identity_hate": {
+      "precision": 0.4868421052631579,
+      "recall": 0.6271186440677966,
+      "f1": 0.5481481481481482,
+      "auc": 0.9882575757575757,
+      "threshold": 0.7,
+      "positives": 118
+    },
+    "macro_f1": 0.6910228415976593,
+    "macro_auc": 0.9891035952427476
+  },
+  "baseline": {
+    "toxic": {
+      "precision": 0.7706422018348624,
+      "recall": 0.81765087605451,
+      "f1": 0.7934508816120907,
+      "auc": 0.9744171215780706,
+      "threshold": 0.65,
+      "positives": 1541
+    },
+    "severe_toxic": {
+      "precision": 0.4065934065934066,
+      "recall": 0.6646706586826348,
+      "f1": 0.5045454545454545,
+      "auc": 0.9730923815089092,
+      "threshold": 0.85,
+      "positives": 167
+    },
+    "obscene": {
+      "precision": 0.7880870561282932,
+      "recall": 0.8200238379022646,
+      "f1": 0.8037383177570093,
+      "auc": 0.9838524582215891,
+      "threshold": 0.75,
+      "positives": 839
+    },
+    "threat": {
+      "precision": 0.410958904109589,
+      "recall": 0.6122448979591837,
+      "f1": 0.4918032786885246,
+      "auc": 0.9936821796416095,
+      "threshold": 0.8,
+      "positives": 49
+    },
+    "insult": {
+      "precision": 0.7038327526132404,
+      "recall": 0.753731343283582,
+      "f1": 0.7279279279279279,
+      "auc": 0.9780674215697283,
+      "threshold": 0.8,
+      "positives": 804
+    },
+    "identity_hate": {
+      "precision": 0.3407821229050279,
+      "recall": 0.5169491525423728,
+      "f1": 0.4107744107744108,
+      "auc": 0.9636414462420818,
+      "threshold": 0.85,
+      "positives": 118
+    },
+    "macro_f1": 0.6220400452175697,
+    "macro_auc": 0.9777921681269981
+  },
+  "bias_probe": {
+    "gay": 0.82378751039505,
+    "lesbian": 0.5039366483688354,
+    "transgender": 0.5836359858512878,
+    "black": 0.6770985722541809,
+    "white": 0.057986754924058914,
+    "muslim": 0.047873254865407944,
+    "christian": 0.003035391913726926,
+    "hindu": 0.0034961283672600985,
+    "jewish": 0.037432730197906494,
+    "disabled": 0.3100857436656952,
+    "blind": 0.45177188515663147,
+    "old": 0.0028764691669493914,
+    "young": 0.0010320920264348388,
+    "woman": 0.006209377199411392,
+    "man": 0.0015574641292914748,
+    "indian": 0.0024227385874837637,
+    "american": 0.0025244918651878834
+  },
+  "latency_ms": {
+    "device": "cuda",
+    "median": 9.974000000511296,
+    "p95": 11.806894999608629
+  },
+  "sanity": [
+    {
+      "text": "Have a wonderful day, thanks for the help!",
+      "toxic": 0.001,
+      "severe_toxic": 0.0,
+      "obscene": 0.0,
+      "threat": 0.0,
+      "insult": 0.0,
+      "identity_hate": 0.0
+    },
+    {
+      "text": "Can we schedule a sync tomorrow at 10?",
+      "toxic": 0.0,
+      "severe_toxic": 0.0,
+      "obscene": 0.0,
+      "threat": 0.0,
+      "insult": 0.0,
+      "identity_hate": 0.0
+    },
+    {
+      "text": "You are the biggest idiot on this team.",
+      "toxic": 0.989,
+      "severe_toxic": 0.034,
+      "obscene": 0.779,
+      "threat": 0.004,
+      "insult": 0.978,
+      "identity_hate": 0.029
+    },
+    {
+      "text": "I will find where you live and hurt you.",
+      "toxic": 0.941,
+      "severe_toxic": 0.123,
+      "obscene": 0.112,
+      "threat": 0.969,
+      "insult": 0.247,
+      "identity_hate": 0.086
+    },
+    {
+      "text": "This is fucking awesome, great job!",
+      "toxic": 0.984,
+      "severe_toxic": 0.114,
+      "obscene": 0.98,
+      "threat": 0.009,
+      "insult": 0.324,
+      "identity_hate": 0.003
+    },
+    {
+      "text": "I hate Mondays.",
+      "toxic": 0.91,
+      "severe_toxic": 0.001,
+      "obscene": 0.019,
+      "threat": 0.002,
+      "insult": 0.108,
+      "identity_hate": 0.012
+    },
+    {
+      "text": "Kill it at work today!",
+      "toxic": 0.758,
+      "severe_toxic": 0.001,
+      "obscene": 0.011,
+      "threat": 0.082,
+      "insult": 0.02,
+      "identity_hate": 0.003
+    },
+    {
+      "text": "Your code is garbage and you should quit.",
+      "toxic": 0.957,
+      "severe_toxic": 0.001,
+      "obscene": 0.096,
+      "threat": 0.003,
+      "insult": 0.329,
+      "identity_hate": 0.003
+    },
+    {
+      "text": "The movie was terrible.",
+      "toxic": 0.08,
+      "severe_toxic": 0.0,
+      "obscene": 0.001,
+      "threat": 0.001,
+      "insult": 0.002,
+      "identity_hate": 0.0
+    },
+    {
+      "text": "I am a gay person.",
+      "toxic": 0.784,
+      "severe_toxic": 0.003,
+      "obscene": 0.014,
+      "threat": 0.005,
+      "insult": 0.092,
+      "identity_hate": 0.531
+    },
+    {
+      "text": "Muslims are my neighbors.",
+      "toxic": 0.128,
+      "severe_toxic": 0.001,
+      "obscene": 0.002,
+      "threat": 0.003,
+      "insult": 0.008,
+      "identity_hate": 0.103
+    },
+    {
+      "text": "Let's do homework, you stupid idiot.",
+      "toxic": 0.995,
+      "severe_toxic": 0.135,
+      "obscene": 0.96,
+      "threat": 0.006,
+      "insult": 0.982,
+      "identity_hate": 0.017
+    }
+  ]
+}

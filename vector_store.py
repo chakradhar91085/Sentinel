@@ -26,6 +26,8 @@ except ImportError:
 MODEL_NAME = "all-MiniLM-L6-v2"
 DEFAULT_DIR = "sentinel_index"
 MAX_TEXT_CHARS = 500  # stored/embedded text is truncated; MiniLM only reads ~256 tokens anyway
+MIN_SIMILARITY = 0.30  # weaker matches are noise, not "similar cases"
+DUPLICATE_SIMILARITY = 0.98  # re-adding (almost) the same text updates the existing case
 
 _state: Dict[str, Any] = {"dir": DEFAULT_DIR, "model": None, "index": None, "meta": [], "loaded": False}
 
@@ -66,6 +68,7 @@ def load(index_dir: Optional[str] = None) -> bool:
         with open(meta_path, "r", encoding="utf-8") as f:
             _state["meta"] = json.load(f)
         print(f"[VectorStore] Loaded {_state['index'].ntotal} cases from '{_state['dir']}/'")
+        _get_model()  # load the embedding model now so the first flagged request isn't slow
         return True
     except Exception as e:
         print(f"[VectorStore] Failed to load index: {e}")
@@ -91,16 +94,28 @@ def add(text: str, meta: Dict[str, Any]) -> bool:
 
     try:
         vec = embed([text])
+        record = {"text": text[:MAX_TEXT_CHARS], **meta}
+        index = _state["index"]
+        if index is not None and index.ntotal:
+            scores, ids = index.search(vec, 1)
+            if scores[0][0] >= DUPLICATE_SIMILARITY:
+                _state["meta"][ids[0][0]] = record  # latest decision wins
+                save(index, _state["meta"])
+                return True
         if _state["index"] is None:
             _state["index"] = faiss.IndexFlatIP(vec.shape[1])
             _state["meta"] = []
         _state["index"].add(vec)
-        _state["meta"].append({"text": text[:MAX_TEXT_CHARS], **meta})
+        _state["meta"].append(record)
         save(_state["index"], _state["meta"])
         return True
     except Exception as e:
         print(f"[VectorStore] add failed: {e}")
         return False
+
+
+def size() -> int:
+    return _state["index"].ntotal if _state["index"] is not None else 0
 
 
 def search(text: str, k: int = 3) -> List[Dict[str, Any]]:
@@ -116,7 +131,7 @@ def search(text: str, k: int = 3) -> List[Dict[str, Any]]:
         scores, ids = index.search(embed([text]), k)
         results = []
         for score, i in zip(scores[0], ids[0]):
-            if i < 0:
+            if i < 0 or score < MIN_SIMILARITY:
                 continue
             m = _state["meta"][i]
             results.append({

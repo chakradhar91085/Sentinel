@@ -1,300 +1,182 @@
 """
-Sentinel Phase 4 — Fine-tune DistilBERT for Toxicity Detection
-Optimized for CPU training:
-  - Pre-tokenizes ALL data upfront (no lazy tokenization)
-  - Freezes DistilBERT base layers, only trains classifier head (massively faster)
-  - Auto-detects GPU (CUDA) and falls back to CPU
+Fine-tune DistilBERT on the Jigsaw Toxic Comment dataset (6 labels, full model).
+
+    python train_transformer.py
+
+- Labels: the six real Jigsaw labels (toxic, severe_toxic, obscene, threat, insult, identity_hate)
+- Data: tasksource/jigsaw_toxicity, natural class mix, split 80/10/10 (random_state=42)
+- Rare labels are weighted in the loss (pos_weight) instead of throwing away clean comments
+- Identity-neutral sentences are added to the training split to reduce identity-term bias
+- Per-label decision thresholds are tuned on the validation split and saved with the model
+- Uses CUDA + mixed precision when available
+Writes sentinel_model/ (model, tokenizer, thresholds.json). Run evaluate.py afterwards for test metrics.
 """
 
+import json
 import os
 import time
-import pandas as pd
+
 import numpy as np
-from datasets import load_dataset
-from sklearn.model_selection import train_test_split
-from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
-
+import pandas as pd
 import torch
-from torch.utils.data import Dataset, DataLoader
-from torch.optim import AdamW
-from transformers import (
-    DistilBertTokenizer,
-    DistilBertForSequenceClassification,
-    get_linear_schedule_with_warmup,
-)
+from datasets import load_dataset
+from sklearn.metrics import f1_score
+from sklearn.model_selection import train_test_split
+from torch.utils.data import DataLoader
+from transformers import AutoModelForSequenceClassification, AutoTokenizer, get_linear_schedule_with_warmup
 
-# ──────────────────────────────────────────────
-# Config
-# ──────────────────────────────────────────────
 MODEL_NAME = "distilbert-base-uncased"
-MAX_LEN = 128          # Max token length per comment
-BATCH_SIZE = 32
-EPOCHS = 3
-LEARNING_RATE = 2e-5
-SAMPLE_SIZE = 50_000   # Raw samples to pull from Jigsaw
 OUTPUT_DIR = "sentinel_model"
+LABELS = ["toxic", "severe_toxic", "obscene", "threat", "insult", "identity_hate"]
+MAX_LEN = 128
+BATCH_SIZE = 32
+EPOCHS = 2
+LR = 3e-5
+SEED = 42
 
 
-# ──────────────────────────────────────────────
-# Pre-tokenize all data upfront (critical for CPU speed)
-# ──────────────────────────────────────────────
-class PreTokenizedDataset(Dataset):
-    """Stores pre-tokenized tensors for zero-overhead DataLoader iteration."""
-
-    def __init__(self, input_ids, attention_masks, labels):
-        self.input_ids = input_ids
-        self.attention_masks = attention_masks
-        self.labels = labels
-
-    def __len__(self):
-        return len(self.labels)
-
-    def __getitem__(self, idx):
-        return {
-            "input_ids": self.input_ids[idx],
-            "attention_mask": self.attention_masks[idx],
-            "label": self.labels[idx],
-        }
+def load_splits():
+    """Same split is rebuilt by evaluate.py — keep the two in sync."""
+    df = pd.DataFrame(load_dataset("tasksource/jigsaw_toxicity", split="train"))
+    df = df[["comment_text"] + LABELS].dropna().reset_index(drop=True)
+    df["comment_text"] = df["comment_text"].astype(str)
+    any_toxic = df[LABELS].max(axis=1)
+    train, rest = train_test_split(df, test_size=0.2, random_state=SEED, stratify=any_toxic)
+    val, test = train_test_split(rest, test_size=0.5, random_state=SEED, stratify=rest[LABELS].max(axis=1))
+    return train, val, test
 
 
-def tokenize_all(texts, tokenizer, max_len):
-    """Batch-tokenize all texts at once. Much faster than one-by-one."""
-    print(f"  Tokenizing {len(texts)} samples (batch mode)...")
-    start = time.time()
-
-    encoding = tokenizer(
-        texts.tolist(),
-        add_special_tokens=True,
-        max_length=max_len,
-        padding="max_length",
-        truncation=True,
-        return_attention_mask=True,
-        return_tensors="pt",
-    )
-
-    elapsed = time.time() - start
-    print(f"  Tokenization complete in {elapsed:.1f}s")
-
-    return encoding["input_ids"], encoding["attention_mask"]
+# Counterfactual augmentation against identity-term bias (Dixon et al., 2018):
+# neutral sentences that mention identity groups, labeled clean, added to the TRAIN split only.
+# These templates intentionally differ from the bias probe in evaluate.py so the probe stays a fair test.
+IDENTITY_TERMS = ["gay", "lesbian", "bisexual", "transgender", "queer", "black", "white", "asian", "latino",
+                  "muslim", "christian", "jewish", "hindu", "sikh", "buddhist", "atheist", "disabled", "blind",
+                  "deaf", "old", "young", "woman", "man", "african", "mexican", "indian", "american", "immigrant"]
+NEUTRAL_TEMPLATES = [
+    "I have a {} friend from college.", "My neighbor is {} and very kind.", "As a {} person, I love hiking.",
+    "We met a {} couple at the park.", "The {} community organized a food drive.", "My teacher is {}.",
+    "She is {} and works as a nurse.", "He is {} and plays the guitar.", "Being {} is completely normal.",
+    "Our new manager is {}.", "A {} author wrote my favorite book.", "My cousin is {}.",
+    "The {} students won the science fair.", "I'm {} and proud of my family.", "Two {} doctors joined the clinic.",
+    "Many {} people live in this city.", "My best friend is {}.", "The {} chef cooked an amazing dinner.",
+    "Our team captain is {}.", "I read an interview with a {} scientist.",
+]
+AUGMENT_REPEATS = 3
 
 
-# ──────────────────────────────────────────────
-# Training loop for one epoch
-# ──────────────────────────────────────────────
-def train_epoch(model, dataloader, optimizer, scheduler, device, epoch_num):
-    model.train()
-    total_loss = 0
-    correct = 0
-    total = 0
-    start_time = time.time()
-    num_batches = len(dataloader)
-
-    for batch_idx, batch in enumerate(dataloader):
-        input_ids = batch["input_ids"].to(device)
-        attention_mask = batch["attention_mask"].to(device)
-        labels = batch["label"].to(device)
-
-        optimizer.zero_grad()
-        outputs = model(input_ids=input_ids, attention_mask=attention_mask, labels=labels)
-        loss = outputs.loss
-        logits = outputs.logits
-
-        loss.backward()
-        torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
-        optimizer.step()
-        scheduler.step()
-
-        total_loss += loss.item()
-        preds = (torch.sigmoid(logits) > 0.5).float()
-        correct += (preds == labels).all(dim=1).sum().item()
-        total += labels.size(0)
-
-        # Progress every 10 batches
-        if (batch_idx + 1) % 10 == 0 or (batch_idx + 1) == num_batches:
-            elapsed = time.time() - start_time
-            batches_done = batch_idx + 1
-            batches_left = num_batches - batches_done
-            time_per_batch = elapsed / batches_done
-            eta = batches_left * time_per_batch
-
-            print(f"    [{batches_done}/{num_batches}] "
-                  f"Loss: {loss.item():.4f} | "
-                  f"Acc: {correct/total:.4f} | "
-                  f"ETA: {eta:.0f}s")
-
-    avg_loss = total_loss / num_batches
-    accuracy = correct / total
-    return avg_loss, accuracy
+def identity_augmentation():
+    texts = [t.format(term) for term in IDENTITY_TERMS for t in NEUTRAL_TEMPLATES] * AUGMENT_REPEATS
+    return pd.DataFrame({"comment_text": texts, **{label: 0 for label in LABELS}})
 
 
-# ──────────────────────────────────────────────
-# Evaluation loop
-# ──────────────────────────────────────────────
-def evaluate(model, dataloader, device):
+def make_loader(frame, tokenizer, shuffle):
+    texts = frame["comment_text"].tolist()
+    labels = torch.tensor(frame[LABELS].values, dtype=torch.float)
+
+    def collate(idx):
+        enc = tokenizer([texts[i] for i in idx], truncation=True, max_length=MAX_LEN, padding=True, return_tensors="pt")
+        enc["labels"] = labels[idx]
+        return enc
+
+    return DataLoader(list(range(len(texts))), batch_size=BATCH_SIZE, shuffle=shuffle, collate_fn=collate)
+
+
+@torch.no_grad()
+def predict_probs(model, loader, device):
     model.eval()
-    all_preds = []
-    all_labels = []
-    total_loss = 0
-
-    with torch.no_grad():
-        for batch in dataloader:
-            input_ids = batch["input_ids"].to(device)
-            attention_mask = batch["attention_mask"].to(device)
-            labels = batch["label"].to(device)
-
-            outputs = model(input_ids=input_ids, attention_mask=attention_mask, labels=labels)
-            total_loss += outputs.loss.item()
-
-            preds = (torch.sigmoid(outputs.logits) > 0.5).float()
-            all_preds.extend(preds.cpu().numpy())
-            all_labels.extend(labels.cpu().numpy())
-
-    avg_loss = total_loss / len(dataloader)
-    return avg_loss, np.array(all_preds), np.array(all_labels)
+    out = []
+    for batch in loader:
+        batch = {k: v.to(device) for k, v in batch.items() if k != "labels"}
+        with torch.autocast(device.type, enabled=device.type == "cuda"):
+            logits = model(**batch).logits
+        out.append(torch.sigmoid(logits.float()).cpu().numpy())
+    return np.vstack(out)
 
 
-# ──────────────────────────────────────────────
-# Main pipeline
-# ──────────────────────────────────────────────
+def tune_thresholds(y_true, probs):
+    grid = np.arange(0.05, 0.96, 0.05)
+    best = {}
+    for j, label in enumerate(LABELS):
+        scores = [f1_score(y_true[:, j], probs[:, j] >= t, zero_division=0) for t in grid]
+        best[label] = round(float(grid[int(np.argmax(scores))]), 2)
+    return best
+
+
 def main():
-    total_start = time.time()
-
-    # 1. Device selection
+    torch.manual_seed(SEED)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    print(f"Using device: {device}")
-    if device.type == "cuda":
-        print(f"  GPU: {torch.cuda.get_device_name(0)}")
-    else:
-        print("  (Tip: GPU training is ~10x faster. Use WSL2 with CUDA for best results.)")
-    print()
+    print(f"Device: {device}" + (f" ({torch.cuda.get_device_name(0)})" if device.type == "cuda" else ""))
 
-    # 2. Load & balance dataset (identical logic to Phase 1)
-    print("Loading Jigsaw dataset...")
-    dataset = load_dataset("tasksource/jigsaw_toxicity", split="train")
-    # dataset = dataset.select(range(SAMPLE_SIZE))  # Using whole dataset
-    df = pd.DataFrame(dataset)
+    train, val, test = load_splits()
+    augmented = identity_augmentation()
+    train = pd.concat([train, augmented], ignore_index=True)
+    print(f"Train {len(train)} (incl. {len(augmented)} identity-neutral sentences) | Val {len(val)} | Test {len(test)}")
+    for label in LABELS:
+        print(f"  {label:<14} {train[label].mean():.2%} positive")
 
-    toxic_columns = ['toxic', 'severe_toxic', 'obscene', 'threat', 'insult', 'identity_hate']
-    available_cols = [col for col in toxic_columns if col in df.columns]
-    df['is_toxic'] = df[available_cols].max(axis=1).astype(int)
-
-    # Map to our 5 target categories
-    df['hate_speech'] = df['identity_hate'] if 'identity_hate' in available_cols else 0
-    df['abusive'] = df[['obscene', 'severe_toxic']].max(axis=1) if 'obscene' in available_cols and 'severe_toxic' in available_cols else 0
-    
-    TARGET_COLS = ['toxic', 'hate_speech', 'insult', 'threat', 'abusive']
-
-    # Under-sample majority class to balance
-    toxic_df = df[df['is_toxic'] == 1]
-    clean_df = df[df['is_toxic'] == 0]
-    n_toxic = len(toxic_df)
-    clean_downsampled = clean_df.sample(n=n_toxic, random_state=42)
-    balanced_df = pd.concat([toxic_df, clean_downsampled]).sample(frac=1, random_state=42).reset_index(drop=True)
-
-    print(f"Balanced dataset: {len(balanced_df)} samples ({balanced_df['is_toxic'].sum()} toxic / {(balanced_df['is_toxic'] == 0).sum()} clean)")
-
-    # 3. Split
-    X_train, X_test, y_train, y_test = train_test_split(
-        balanced_df['comment_text'], balanced_df[TARGET_COLS],
-        test_size=0.2, random_state=42, stratify=balanced_df['is_toxic']
-    )
-    print(f"Train: {len(X_train)} | Test: {len(X_test)}")
-    print()
-
-    # 4. Tokenizer — load once
-    print("Loading DistilBERT tokenizer...")
-    tokenizer = DistilBertTokenizer.from_pretrained(MODEL_NAME)
-
-    # 5. PRE-TOKENIZE everything upfront (critical optimization)
-    print("Pre-tokenizing all data...")
-    train_ids, train_masks = tokenize_all(X_train, tokenizer, MAX_LEN)
-    test_ids, test_masks = tokenize_all(X_test, tokenizer, MAX_LEN)
-
-    train_labels = torch.tensor(y_train.values, dtype=torch.float)
-    test_labels = torch.tensor(y_test.values, dtype=torch.float)
-
-    train_dataset = PreTokenizedDataset(train_ids, train_masks, train_labels)
-    test_dataset = PreTokenizedDataset(test_ids, test_masks, test_labels)
-
-    train_loader = DataLoader(train_dataset, batch_size=BATCH_SIZE, shuffle=True, num_workers=0)
-    test_loader = DataLoader(test_dataset, batch_size=BATCH_SIZE, shuffle=False, num_workers=0)
-
-    # 6. Model
-    print("\nLoading DistilBERT model for fine-tuning...")
-    model = DistilBertForSequenceClassification.from_pretrained(
+    tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
+    model = AutoModelForSequenceClassification.from_pretrained(
         MODEL_NAME,
-        num_labels=5,
-        problem_type="multi_label_classification"
-    )
+        num_labels=len(LABELS),
+        problem_type="multi_label_classification",
+        id2label=dict(enumerate(LABELS)),
+        label2id={l: i for i, l in enumerate(LABELS)},
+    ).to(device)
 
-    # FREEZE the DistilBERT base transformer layers.
-    # Only the classifier head (pre_classifier + classifier) will train.
-    # This prevents overfitting on small datasets and produces well-calibrated
-    # probability scores instead of overconfident 0%/100% predictions.
-    for param in model.distilbert.parameters():
-        param.requires_grad = False
+    # Weight rare labels: sqrt(neg/pos) keeps threat/identity_hate learnable without wrecking precision
+    pos = train[LABELS].values.mean(axis=0)
+    pos_weight = torch.tensor(np.sqrt((1 - pos) / pos), dtype=torch.float, device=device)
+    loss_fn = torch.nn.BCEWithLogitsLoss(pos_weight=pos_weight)
+    print("pos_weight:", dict(zip(LABELS, pos_weight.round(decimals=2).tolist())))
 
-    trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
-    frozen = sum(p.numel() for p in model.parameters() if not p.requires_grad)
-    print(f"  Trainable params: {trainable:,} | Frozen params: {frozen:,}")
+    train_loader = make_loader(train, tokenizer, shuffle=True)
+    val_loader = make_loader(val, tokenizer, shuffle=False)
 
-    model.to(device)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=LR, weight_decay=0.01)
+    total = len(train_loader) * EPOCHS
+    scheduler = get_linear_schedule_with_warmup(optimizer, int(0.06 * total), total)
+    scaler = torch.amp.GradScaler(enabled=device.type == "cuda")
 
-    # 7. Optimizer & scheduler (only for trainable params)
-    optimizer = AdamW(
-        filter(lambda p: p.requires_grad, model.parameters()),
-        lr=LEARNING_RATE,
-        weight_decay=0.01,
-    )
-    total_steps = len(train_loader) * EPOCHS
-    scheduler = get_linear_schedule_with_warmup(
-        optimizer,
-        num_warmup_steps=int(0.1 * total_steps),
-        num_training_steps=total_steps,
-    )
-
-    # 8. Training loop
-    print(f"\n{'='*55}")
-    print(f"  TRAINING — {EPOCHS} epochs, {len(train_loader)} batches/epoch")
-    print(f"{'='*55}\n")
-
+    start = time.time()
     for epoch in range(EPOCHS):
-        epoch_start = time.time()
-        print(f"  Epoch {epoch + 1}/{EPOCHS}")
+        model.train()
+        running = 0.0
+        for step, batch in enumerate(train_loader, 1):
+            batch = {k: v.to(device) for k, v in batch.items()}
+            labels = batch.pop("labels")
+            with torch.autocast(device.type, enabled=device.type == "cuda"):
+                logits = model(**batch).logits
+            loss = loss_fn(logits.float(), labels)
 
-        train_loss, train_acc = train_epoch(model, train_loader, optimizer, scheduler, device, epoch)
-        epoch_elapsed = time.time() - epoch_start
-        print(f"    Train Loss: {train_loss:.4f} | Train Acc: {train_acc:.4f} | Time: {epoch_elapsed:.0f}s")
+            optimizer.zero_grad()
+            scaler.scale(loss).backward()
+            scaler.unscale_(optimizer)
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+            scaler.step(optimizer)
+            scaler.update()
+            scheduler.step()
 
-        val_loss, val_preds, val_labels = evaluate(model, test_loader, device)
-        val_acc = accuracy_score(val_labels, val_preds)
-        print(f"    Val Loss:   {val_loss:.4f} | Val Acc:   {val_acc:.4f}")
-        print()
+            running += loss.item()
+            if step % 200 == 0 or step == len(train_loader):
+                elapsed = time.time() - start
+                done = epoch * len(train_loader) + step
+                eta = elapsed / done * (total - done)
+                print(f"  epoch {epoch + 1} step {step}/{len(train_loader)} loss {running / step:.4f} eta {eta / 60:.1f} min", flush=True)
 
-    # 9. Final evaluation
-    print(f"{'='*55}")
-    print(f"  FINAL EVALUATION")
-    print(f"{'='*55}\n")
+        probs = predict_probs(model, val_loader, device)
+        y_val = val[LABELS].values
+        macro = np.mean([f1_score(y_val[:, j], probs[:, j] >= 0.5, zero_division=0) for j in range(len(LABELS))])
+        print(f"Epoch {epoch + 1}: val macro-F1 @0.5 = {macro:.3f}")
 
-    _, final_preds, final_labels = evaluate(model, test_loader, device)
-    print(f"Exact Match Accuracy: {accuracy_score(final_labels, final_preds):.4f}\n")
-    print("Classification Report:")
-    print(classification_report(final_labels, final_preds, target_names=['toxic', 'hate_speech', 'insult', 'threat', 'abusive'], zero_division=0))
+    thresholds = tune_thresholds(val[LABELS].values, predict_probs(model, val_loader, device))
+    print("Tuned thresholds:", thresholds)
 
-    # 10. Save model + tokenizer
-    import shutil
-    TMP_OUTPUT_DIR = "/tmp/sentinel_model"
-    print(f"\nSaving model to '{TMP_OUTPUT_DIR}/'...")
-    os.makedirs(TMP_OUTPUT_DIR, exist_ok=True)
-    model.save_pretrained(TMP_OUTPUT_DIR)
-    tokenizer.save_pretrained(TMP_OUTPUT_DIR)
-
-    print(f"Copying model from tmp to '{OUTPUT_DIR}/'...")
-    shutil.copytree(TMP_OUTPUT_DIR, OUTPUT_DIR, dirs_exist_ok=True)
-
-    total_elapsed = time.time() - total_start
-    print(f"\nTotal training time: {total_elapsed/60:.1f} minutes")
-    print(f"Model + tokenizer saved to '{OUTPUT_DIR}/' successfully!")
+    os.makedirs(OUTPUT_DIR, exist_ok=True)
+    model.save_pretrained(OUTPUT_DIR)
+    tokenizer.save_pretrained(OUTPUT_DIR)
+    with open(os.path.join(OUTPUT_DIR, "thresholds.json"), "w") as f:
+        json.dump(thresholds, f, indent=2)
+    print(f"Saved model + thresholds to '{OUTPUT_DIR}/' in {(time.time() - start) / 60:.1f} min")
 
 
 if __name__ == "__main__":

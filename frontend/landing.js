@@ -124,18 +124,36 @@
         }
     }
 
+    const ACTION_LABEL = { ALLOW: 'Allowed', FLAG_FOR_REVIEW: 'Needs review', QUARANTINE: 'Quarantined', BLOCK: 'Blocked' };
+
     function renderDemoResult(data) {
         const pct = Math.round((data.overall_score || 0) * 100);
         const tone = ACTION_CLASS[data.recommended_action] || 'safe';
+        const top = (data.top_category || '').replace('_', ' ');
         demoResult.innerHTML = `
             <div class="demo-verdict-row">
-                <span class="action-pill ${tone === 'danger' ? 'quarantine' : tone === 'review' ? 'flag' : 'allow'}">${data.recommended_action || 'ALLOW'}</span>
-                <span class="latency-pill">${Math.round(data.latency_ms || 0)} ms</span>
+                <span class="action-pill ${tone === 'danger' ? 'quarantine' : tone === 'review' ? 'flag' : 'allow'}">${ACTION_LABEL[data.recommended_action] || 'Allowed'}</span>
+                <span class="latency-pill">${top} ${pct}% · ${Math.round(data.latency_ms || 0)} ms</span>
             </div>
             <div class="demo-score-track"><div class="demo-score-fill" style="width:${pct}%; background:${tone === 'danger' ? '#ef4444' : tone === 'review' ? '#f59e0b' : '#10b981'};"></div></div>
-            ${data.suggested_rewrite && data.is_toxic ? `<p class="demo-rewrite">Suggested rewrite: "${escapeHtml(data.suggested_rewrite)}"</p>` : ''}
+            <p class="demo-rewrite">${escapeHtml(data.action_reason || '')}</p>
+            ${data.suggested_rewrite ? `<p class="demo-rewrite">Softer version: "${escapeHtml(data.suggested_rewrite)}"</p>` : ''}
         `;
     }
+
+    // ── Real evaluation metrics for the stats strip ───────────────────────
+    fetch('/api/model').then(r => (r.ok ? r.json() : Promise.reject())).then(m => {
+        const values = {
+            macro_auc: m.distilbert.macro_auc.toFixed(3),
+            toxic_f1: m.distilbert.toxic.f1.toFixed(3),
+            macro_f1: m.distilbert.macro_f1.toFixed(3),
+            test_size: m.test_size.toLocaleString(),
+        };
+        document.querySelectorAll('[data-metric]').forEach(el => { el.textContent = values[el.dataset.metric]; });
+    }).catch(() => {
+        const strip = document.getElementById('stats');
+        if (strip) strip.remove();
+    });
 
     function escapeHtml(str) {
         const div = document.createElement('div');

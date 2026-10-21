@@ -1,23 +1,24 @@
-# Use official lightweight Python image
-FROM python:3.10-slim
+# Sentinel — runs on Hugging Face Spaces (Docker SDK) or any container host.
+# The trained model and the FAISS index live in a Hugging Face model repo and are downloaded at build time.
+FROM python:3.12-slim
 
-# Set working directory
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PORT=7860 \
+    HF_HOME=/app/.cache/huggingface
+ARG MODEL_REPO=chakradhar91085/sentinel-distilbert-toxicity
+
 WORKDIR /app
 
-# Prevent Python from writing .pyc files & buffer stdout/stderr
-ENV PYTHONDONTWRITEBYTECODE=1
-ENV PYTHONUNBUFFERED=1
-ENV PORT=8000
-
-# Install dependencies
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir torch==2.14.0 --index-url https://download.pytorch.org/whl/cpu \
+ && pip install --no-cache-dir -r requirements.txt
 
-# Copy all application code and assets
 COPY . .
+RUN python -c "from huggingface_hub import snapshot_download as d; d('${MODEL_REPO}', local_dir='hub')" \
+ && mv hub/sentinel_model hub/sentinel_index . \
+ && rm -rf hub \
+ && python -c "from sentence_transformers import SentenceTransformer as S; S('all-MiniLM-L6-v2')" \
+ && useradd -m sentinel && chown -R sentinel /app
+USER sentinel
 
-# Expose standard web port
-EXPOSE 8000
-
-# Start Sentinel API & Static Server with dynamic PORT binding
-CMD ["sh", "-c", "uvicorn app:app --host 0.0.0.0 --port ${PORT:-8000}"]
+EXPOSE 7860
+CMD ["sh", "-c", "uvicorn app:app --host 0.0.0.0 --port ${PORT}"]

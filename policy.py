@@ -1,135 +1,89 @@
 """
-Sentinel Policy Engine — Configurable Organization Policies, Blocklists, & Rule Engine.
+Sentinel moderation policies.
+
+A policy is a per-category decision threshold plus keyword lists:
+  - category_thresholds: a category is flagged when its probability >= its threshold
+  - blocklist: whole-word phrases that always BLOCK
+  - allowlist: whole-word phrases this community considers fine; they are removed
+    from the text before scoring (so "kill it at work" is not read as a threat, but
+    "homework, you idiot" is still an insult)
+  - auto_quarantine_threats: flagged threat / identity_hate / severe_toxic -> QUARANTINE
+
+The "standard" preset uses the thresholds tuned on the validation set (sentinel_model/thresholds.json).
+The other presets are offsets from it, so they stay meaningful after retraining.
+Policies are not stored on the server: the UI keeps the chosen policy and sends it with each request.
 """
 
-from typing import Dict, List, Any
 import json
 import os
+from typing import Any, Dict, Optional
 
-POLICY_FILE = "sentinel_policy.json"
+LABELS = ["toxic", "severe_toxic", "obscene", "threat", "insult", "identity_hate"]
+THRESHOLDS_FILE = os.path.join("sentinel_model", "thresholds.json")
+FALLBACK_THRESHOLDS = {label: 0.5 for label in LABELS}
 
-DEFAULT_PRESETS = {
-    "standard": {
-        "name": "Standard Social",
-        "description": "Balanced moderation suitable for public forums and general social media.",
-        "global_threshold": 0.50,
-        "category_thresholds": {
-            "toxic": 0.50,
-            "severe_toxic": 0.35,
-            "hate_speech": 0.40,
-            "insult": 0.55,
-            "threat": 0.30,
-            "obscene": 0.60,
-            "harassment": 0.45
+
+def _base_thresholds() -> Dict[str, float]:
+    try:
+        with open(THRESHOLDS_FILE, "r", encoding="utf-8") as f:
+            tuned = json.load(f)
+        return {label: float(tuned.get(label, 0.5)) for label in LABELS}
+    except (OSError, ValueError):
+        return dict(FALLBACK_THRESHOLDS)
+
+
+def _shift(base: Dict[str, float], offsets: Dict[str, float]) -> Dict[str, float]:
+    return {l: round(min(0.95, max(0.05, base[l] + offsets.get(l, 0.0))), 2) for l in LABELS}
+
+
+def build_presets() -> Dict[str, Dict[str, Any]]:
+    base = _base_thresholds()
+    return {
+        "standard": {
+            "name": "Standard",
+            "description": "Thresholds tuned on the validation set for the best F1 per category.",
+            "category_thresholds": _shift(base, {}),
+            "auto_quarantine_threats": True,
+            "blocklist": [],
+            "allowlist": [],
         },
-        "auto_quarantine_threats": True,
-        "blocklist": ["doxx", "swatting", "credit card dump"],
-        "allowlist": ["lmao", "badass", "kill it at work"]
-    },
-    "enterprise": {
-        "name": "Enterprise Workplace",
-        "description": "Strict compliance for internal Slack/Teams workspaces and customer support channels.",
-        "global_threshold": 0.35,
-        "category_thresholds": {
-            "toxic": 0.35,
-            "severe_toxic": 0.20,
-            "hate_speech": 0.25,
-            "insult": 0.35,
-            "threat": 0.15,
-            "obscene": 0.30,
-            "harassment": 0.25
+        "workplace": {
+            "name": "Workplace",
+            "description": "Stricter: flags rude or profane messages earlier, for Slack / Teams style channels.",
+            "category_thresholds": _shift(base, {l: -0.15 for l in LABELS}),
+            "auto_quarantine_threats": True,
+            "blocklist": [],
+            "allowlist": ["kill the process", "terminate the job"],
         },
-        "auto_quarantine_threats": True,
-        "blocklist": ["confidential", "insider trading", "stupid manager"],
-        "allowlist": ["bug ticket", "postmortem", "terminate process"]
-    },
-    "gaming": {
-        "name": "Gaming / Esports",
-        "description": "Tolerant of competitive banter and gaming slang, but zero tolerance for hate and real threats.",
-        "global_threshold": 0.70,
-        "category_thresholds": {
-            "toxic": 0.70,
-            "severe_toxic": 0.40,
-            "hate_speech": 0.30,
-            "insult": 0.75,
-            "threat": 0.25,
-            "obscene": 0.75,
-            "harassment": 0.55
+        "gaming": {
+            "name": "Gaming",
+            "description": "Tolerates trash talk and profanity, but stays strict on threats and hate.",
+            "category_thresholds": _shift(base, {"toxic": 0.2, "obscene": 0.25, "insult": 0.2,
+                                                 "threat": -0.05, "identity_hate": -0.05}),
+            "auto_quarantine_threats": True,
+            "blocklist": [],
+            "allowlist": ["kill the boss", "destroy them", "gg ez", "rekt", "noob"],
         },
-        "auto_quarantine_threats": True,
-        "blocklist": ["aimbot", "ddos", "ip booter"],
-        "allowlist": ["rekt", "noob", "destroy them", "kill the boss", "gg ez"]
-    },
-    "child_safe": {
-        "name": "K-12 / Child Safe",
-        "description": "High sensitivity filter for educational apps and child-friendly platforms.",
-        "global_threshold": 0.25,
-        "category_thresholds": {
-            "toxic": 0.25,
-            "severe_toxic": 0.15,
-            "hate_speech": 0.20,
-            "insult": 0.25,
-            "threat": 0.10,
-            "obscene": 0.15,
-            "harassment": 0.20
+        "child_safe": {
+            "name": "Child Safe",
+            "description": "Most sensitive: flags anything borderline, for apps used by children.",
+            "category_thresholds": _shift(base, {l: -0.3 for l in LABELS}),
+            "auto_quarantine_threats": True,
+            "blocklist": ["snapchat me", "meet in person", "send a photo"],
+            "allowlist": [],
         },
-        "auto_quarantine_threats": True,
-        "blocklist": ["discord link", "snapchat", "meet in person"],
-        "allowlist": ["homework", "math test", "recess"]
     }
-}
 
 
-class PolicyManager:
-    """Manages active moderation policies, presets, and rule lists."""
-
-    def __init__(self):
-        self.presets = DEFAULT_PRESETS
-        self.active_preset = "standard"
-        self.custom_policy = dict(DEFAULT_PRESETS["standard"])
-        self._load()
-
-    def _load(self):
-        if os.path.exists(POLICY_FILE):
-            try:
-                with open(POLICY_FILE, "r", encoding="utf-8") as f:
-                    data = json.load(f)
-                    self.active_preset = data.get("active_preset", "standard")
-                    self.custom_policy = data.get("custom_policy", self.presets[self.active_preset])
-            except Exception as e:
-                print(f"[PolicyManager] Error loading policy file: {e}")
-
-    def save(self):
-        try:
-            with open(POLICY_FILE, "w", encoding="utf-8") as f:
-                json.dump({
-                    "active_preset": self.active_preset,
-                    "custom_policy": self.custom_policy
-                }, f, indent=2)
-        except Exception as e:
-            print(f"[PolicyManager] Error saving policy: {e}")
-
-    def get_policy(self) -> Dict[str, Any]:
-        return {
-            "active_preset": self.active_preset,
-            "presets": self.presets,
-            "current": self.custom_policy
-        }
-
-    def set_preset(self, preset_id: str) -> Dict[str, Any]:
-        if preset_id in self.presets:
-            self.active_preset = preset_id
-            self.custom_policy = dict(self.presets[preset_id])
-            self.save()
-            return self.get_policy()
-        raise ValueError(f"Unknown preset '{preset_id}'")
-
-    def update_custom_policy(self, updates: Dict[str, Any]) -> Dict[str, Any]:
-        self.custom_policy.update(updates)
-        self.active_preset = "custom"
-        self.save()
-        return self.get_policy()
-
-
-# Global singleton policy manager
-policy_manager = PolicyManager()
+def resolve_policy(policy: Optional[Dict[str, Any]] = None, preset: Optional[str] = None) -> Dict[str, Any]:
+    """Return a complete policy: a preset, optionally overridden by fields from `policy`."""
+    presets = build_presets()
+    resolved = dict(presets.get(preset or "standard", presets["standard"]))
+    if policy:
+        thresholds = dict(resolved["category_thresholds"])
+        for label, value in (policy.get("category_thresholds") or {}).items():
+            if label in thresholds:
+                thresholds[label] = min(0.99, max(0.01, float(value)))
+        resolved.update({k: policy[k] for k in ("blocklist", "allowlist", "auto_quarantine_threats") if k in policy})
+        resolved["category_thresholds"] = thresholds
+    return resolved

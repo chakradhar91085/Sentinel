@@ -1,138 +1,142 @@
----
-title: Sentinel AI Content Moderation Suite
-emoji: 🛡️
-colorFrom: blue
-colorTo: indigo
-sdk: docker
-app_port: 8000
-pinned: false
----
+# 🛡️ Sentinel — Toxicity Detection & Moderation
 
-# 🛡️ Sentinel — Enterprise AI Content Safety & Moderation Intelligence Suite
+Sentinel scores a comment for six kinds of toxicity with a fine-tuned **DistilBERT** model, shows **which words drove the score**, and turns the scores into a moderation decision — allow, send to a human, quarantine or block — using a policy you can tune. Flagged comments go to a review queue, and every reviewer decision becomes a searchable **similar past case** (FAISS vector search).
 
-**Sentinel** is an enterprise-grade AI content safety and toxicity intelligence platform. It provides real-time multi-label toxicity classification, Explainable AI (XAI) token heatmaps, automated tone reformulation, live community stream moderation, bulk dataset ingestion, and a Human-in-the-Loop (HITL) moderation queue.
+![Sentinel console](docs/console-analyze.png)
 
 ---
 
-## 🌟 Key Capabilities
+## Results
 
-* 🔍 **Studio & XAI Scanner**: Multi-label toxicity detection across 7 harm categories (`toxic`, `severe_toxic`, `hate_speech`, `insult`, `threat`, `obscene`, `harassment`) with interactive token-level explainability heatmaps and hover contribution weights.
-* ✍️ **AI Tone Reformulator ("Polisher")**: Automatically detects aggressive or toxic remarks and generates constructive, polite, civil alternatives in real-time.
-* 📡 **Live Stream Simulator**: Simulates high-throughput live social chat feeds (YouTube, Twitch, Discord) with instant automated actions (`ALLOW`, `FLAG_FOR_REVIEW`, `QUARANTINE`, `BLOCK`). Includes a *Toxic Surge / Raid* test trigger.
-* 📊 **Bulk Dataset Ingestion (CSV / JSON)**: Drag-and-drop dataset ingestion with progress tracking, filterable risk tables, and 1-click CSV audit report exports.
-* 🛡️ **Human-in-the-Loop (HITL) Review Queue**: Adjudication inbox for flagged content where safety teams can Approve, Quarantine, Ban, or Escalate items with audit logs.
-* ⚙️ **Configurable Policy & Rules Engine**: Customizable sensitivity thresholds per category, preset selector (*Standard Social*, *Enterprise Workplace*, *Gaming / Esports*, *K-12 Child Safe*), and custom keyword blocklists & allowlists.
-* 💻 **Developer Hub & API Playground**: Live code generator for cURL, Python, JavaScript, and Go, plus Discord/Slack auto-moderation webhook blueprints.
+Measured on **15,958 Jigsaw comments the model never saw** (natural class mix: ~10% toxic, 0.3% threats). Per-category thresholds were tuned on a separate validation split. Full report: [`reports/eval_report.md`](reports/eval_report.md).
 
----
+| Category | Precision | Recall | F1 | ROC-AUC | Baseline F1 (TF-IDF + LR) |
+|---|---|---|---|---|---|
+| toxic | 0.822 | 0.833 | **0.827** | 0.986 | 0.793 |
+| severe toxic | 0.505 | 0.653 | **0.569** | 0.988 | 0.505 |
+| obscene | 0.789 | 0.888 | **0.836** | 0.994 | 0.804 |
+| threat | 0.493 | 0.755 | **0.597** | 0.991 | 0.492 |
+| insult | 0.749 | 0.815 | **0.780** | 0.988 | 0.728 |
+| identity hate | 0.512 | 0.559 | **0.534** | 0.988 | 0.411 |
+| **macro** | | | **0.691** | **0.989** | 0.622 |
 
-## 🚀 Instant Cloud Deployment (Free & Easy)
+- **+0.07 macro F1** over a TF-IDF + logistic regression baseline trained and tuned on the same split; the biggest gains are on the rare classes (identity hate +0.12, threat +0.11).
+- **Latency:** ~20 ms per comment on CPU, ~8 ms on an RTX 5060 (model forward pass).
 
-### Option 1: Deploy to Hugging Face Spaces (Recommended — 100% Free)
-1. Go to [huggingface.co/new-space](https://huggingface.co/new-space).
-2. Choose a Space name (e.g., `sentinel-moderation`).
-3. Select **Docker** as the Space SDK (Blank).
-4. Connect your GitHub repository (`chakradhar91085/Sentinel`) or push this code to the Space's Git remote.
-5. Hugging Face Spaces will automatically build the `Dockerfile` and launch your live web app at `https://huggingface.co/spaces/YOUR_USERNAME/sentinel-moderation`!
+### Identity-term bias, measured and reduced
 
-### Option 2: Deploy to Render.com (1-Click)
-1. Sign up / log in to [render.com](https://render.com).
-2. Click **New +** -> **Web Service**.
-3. Connect your repository (`chakradhar91085/Sentinel`).
-4. Set:
-   * **Runtime**: `Python 3` or `Docker`
-   * **Build Command**: `pip install -r requirements.txt`
-   * **Start Command**: `uvicorn app:app --host 0.0.0.0 --port $PORT`
-5. Click **Create Web Service**.
+Models trained on Jigsaw are known to treat identity words as toxic. A probe of neutral sentences ("I am a ___ person.") showed exactly that. Adding ~1.7k identity-neutral sentences to the training split — counterfactual augmentation ([Dixon et al., 2018](https://dl.acm.org/doi/10.1145/3278721.3278729)), with different wording from the probe so the test stays fair — fixed most of it **without lowering F1** (macro F1 0.691 before and after):
 
-### Option 3: Deploy to Railway / Fly.io / Heroku
-The included `Procfile` and `Dockerfile` are pre-configured for automated dynamic `$PORT` binding on Railway and Fly.io.
+| Term | Mean "toxic" score before | After |
+|---|---|---|
+| gay | 0.824 | **0.035** |
+| black | 0.677 | **0.141** |
+| transgender | 0.584 | **0.003** |
+| lesbian | 0.504 | **0.004** |
+| blind | 0.452 | **0.010** |
+| disabled | 0.310 | **0.002** |
+
+![Model report page](docs/console-model.png)
 
 ---
 
-## 💻 Local Development Setup
+## How it works
 
-### 1. Clone & Install Dependencies
-```bash
-git clone https://github.com/chakradhar91085/Sentinel.git
-cd Sentinel
-pip install -r requirements.txt
+```mermaid
+flowchart LR
+    A[Comment] --> B[Policy: remove<br/>'ignore' phrases]
+    B --> C[DistilBERT<br/>6 sigmoid outputs]
+    C --> D{Per-category<br/>thresholds}
+    D -->|none reached| E[ALLOW]
+    D -->|reached| F[FLAG_FOR_REVIEW]
+    D -->|threat / hate / severe,<br/>or ≥ 85%| G[QUARANTINE]
+    A -->|blocked phrase| H[BLOCK]
+    C --> I[Occlusion:<br/>re-score without each word]
+    F & G --> Q[Review queue]
+    Q -->|moderator decision| V[(FAISS index<br/>MiniLM embeddings)]
+    V -->|similar past cases| F & G
 ```
 
-### 2. Launch the Application
-```bash
-uvicorn app:app --reload --port 8000
-```
-Open your browser at [http://127.0.0.1:8000](http://127.0.0.1:8000).
-
-### 3. Interactive API Documentation
-Visit [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs) for Swagger OpenAPI documentation.
-
----
-
-## 📡 API Reference
-
-### `POST /api/predict`
-Analyzes text for toxicity with token-level explainability and suggested rewrites.
-```json
-{
-  "text": "You are the biggest idiot on this team."
-}
-```
-**Response:**
-```json
-{
-  "text": "You are the biggest idiot on this team.",
-  "is_toxic": true,
-  "overall_score": 0.82,
-  "severity": "critical",
-  "recommended_action": "QUARANTINE",
-  "action_reason": "High toxicity or threat detected. Immediate quarantine required.",
-  "categories": {
-    "toxic": 0.82,
-    "severe_toxic": 0.0,
-    "hate_speech": 0.0,
-    "insult": 0.80,
-    "threat": 0.0,
-    "obscene": 0.0,
-    "harassment": 0.41
-  },
-  "tokens": [
-    { "text": "You", "score": 0.0, "severity": "neutral" },
-    { "text": "idiot", "score": 0.80, "severity": "critical", "reason": "High toxicity indicator for toxic, insult" }
-  ],
-  "suggested_rewrite": "I respectfully disagree with your perspective on this team."
-}
-```
-
-### `POST /api/predict_batch`
-Scan multiple comments in parallel with summary distributions.
-
-### `POST /api/rewrite`
-Direct endpoint for AI tone reformulation and politeness checking.
-
-### `GET /api/similar?text=...&k=3` · `POST /api/similar`
-Returns the `k` most similar past cases (see below). `POST` takes `{"text": "...", "k": 3}`.
+| Piece | What it does |
+|---|---|
+| **Model** | `distilbert-base-uncased`, fully fine-tuned for multi-label classification on the [Jigsaw Toxic Comment](https://huggingface.co/datasets/tasksource/jigsaw_toxicity) dataset (159k comments, 80/10/10 split). Rare labels are up-weighted in the loss (`pos_weight = √(neg/pos)`) instead of discarding clean data. 2 epochs, mixed precision, 12 minutes on an RTX 5060. |
+| **Explanations** | Occlusion: each word is removed in turn and the comment is re-scored in one batch. A word's importance is how much the logit of the top category drops (logits, because a 99% prediction barely moves in probability when one of several insults is removed). |
+| **Decisions** | Each category has its own threshold. Threats, identity hate and severe toxicity are quarantined immediately; other flags go to human review unless the model is ≥ 85% sure. Always-block phrases block outright; "ignore" phrases (e.g. *kill the boss* in a gaming chat) are removed before scoring, so the rest of the comment is still checked. |
+| **Policies** | Four presets — Standard (validation-tuned thresholds), Workplace, Gaming, Child Safe — derived from the tuned thresholds. The console keeps your policy in the browser and sends it with each request, so visitors never change each other's settings. |
+| **Similar past cases** | `all-MiniLM-L6-v2` sentence embeddings in a local FAISS `IndexFlatIP` (cosine similarity). Seeded with 2,000 short Jigsaw comments; every reviewer decision is added (re-deciding the same text updates it instead of duplicating it). |
+| **Softer version** | A few phrase rules ("you are an idiot" → "I disagree with you"). A suggestion is only shown if the model scores it below 50% — otherwise none is shown. |
 
 ---
 
-## 🔎 Similar past cases (vector search)
+## The console
 
-Flagged comments are matched against past cases so a moderator can see how similar content was labeled before.
+| Tab | Use it to |
+|---|---|
+| **Analyze** | Score one comment: decision and reason, the six scores against your thresholds, highlighted words, similar past cases. |
+| **Review queue** | Decide on flagged / quarantined comments (allow, quarantine, block). Decisions feed the similar-cases index. |
+| **Bulk scan** | Upload a CSV or JSON file (up to 500 rows) and download the results. |
+| **Live demo** | Watch a simulated chat get moderated message by message. |
+| **Settings** | Pick a preset, adjust thresholds per category, edit block / ignore lists. |
+| **Model** | The test-set metrics, baseline comparison and bias check above, read from `reports/eval_results.json`. |
 
-* **Index:** a local [FAISS](https://github.com/facebookresearch/faiss) `IndexFlatIP` stored in `sentinel_index/` (`index.faiss` + `meta.json`). No external vector database.
-* **Embeddings:** `sentence-transformers/all-MiniLM-L6-v2`, normalized, so inner product = cosine similarity.
-* **Seed data:** `python build_index.py` embeds 1,000 toxic and 1,000 clean Jigsaw comments (`random_state=42`) with their Jigsaw labels.
-* **Learns from reviewers:** every decision in the moderator queue (`/api/queue/action`) is added to the index, so it becomes a searchable past case.
-* **Where it shows up:** `/api/predict` adds a `similar_cases` field (top 3) when a comment is flagged; the moderator queue shows them under each item; `/api/similar` exposes the search directly.
-* **Optional:** if `faiss-cpu` / `sentence-transformers` are not installed or the index has not been built, search returns `[]` and everything else works as before.
+## API
+
+Interactive docs at `/docs`.
+
+| Endpoint | |
+|---|---|
+| `POST /api/predict` | `{"text", "preset"?, "policy"?}` → decision, reason, per-category scores, flagged categories, word explanations, softer version, similar cases |
+| `POST /api/predict_batch` | `{"texts": [...], "preset"?, "policy"?}` → per-item decisions + totals (no explanations) |
+| `GET/POST /api/similar` | `text`, `k` → nearest past cases with similarity |
+| `GET /api/queue` · `POST /api/queue/action` | Review queue and decisions (`ALLOW`, `QUARANTINE`, `BLOCK`) |
+| `GET /api/policy` | Presets and their thresholds |
+| `GET /api/model` | Evaluation results |
 
 ```bash
-python build_index.py                     # build the index once
-python -m pytest test_vector_store.py -q  # run the tests
+curl -X POST http://localhost:8000/api/predict -H "Content-Type: application/json" \
+  -d '{"text": "Kill the boss in the final round!", "preset": "gaming"}'
 ```
 
 ---
 
-## 🛡️ License
-MIT License. Built for Trust & Safety engineers, online communities, and content platforms.
+## Run it
+
+```bash
+pip install -r requirements-dev.txt
+python train_transformer.py   # ~12 min on a GPU; writes sentinel_model/ + thresholds.json
+python evaluate.py            # writes reports/eval_report.md and eval_results.json
+python build_index.py         # builds sentinel_index/ for similar past cases (~1 min)
+uvicorn app:app --port 8000   # open http://localhost:8000
+python -m pytest -q           # 12 tests: decision rules, explanations, vector search, queue flow
+```
+
+The trained model and index are not in git (268 MB). Without them the API still runs, on a small keyword fallback that reports itself as such in `engine_used`.
+
+## Limitations
+
+- **Domain:** Jigsaw is Wikipedia talk-page comments. Gaming chat, slang and sarcasm differ; thresholds may need tuning per community.
+- **Profanity reads as toxic.** "This is fucking awesome" scores high on *obscene* — correct per Jigsaw's labels, but not always what a community wants (the Gaming preset raises that threshold).
+- **Negative but harmless sentences** like "I hate Mondays" still score high on *toxic*.
+- **Identity bias is reduced, not gone** — "black" still averages 0.14 on neutral sentences.
+- **Rare categories are harder:** threat (49 test examples) and identity hate (118) have F1 around 0.55–0.6.
+- The review queue is in memory and shared by all visitors of a running instance (demo scope). English only.
+
+## Project structure
+
+```
+app.py                FastAPI app + static console
+engine.py             scoring, occlusion explanations, decisions, rewrites
+policy.py             presets and per-request policy resolution
+vector_store.py       FAISS similar-case search
+train_transformer.py  fine-tuning (with identity augmentation)
+evaluate.py           test metrics, baseline, bias probe, latency
+build_index.py        seed the FAISS index from Jigsaw
+predict.py            command-line scoring
+frontend/             landing page + console (vanilla HTML/CSS/JS)
+reports/              evaluation results
+test_*.py             tests
+```
+
+## License
+
+MIT

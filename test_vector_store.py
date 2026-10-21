@@ -15,10 +15,18 @@ def test_search_returns_results(tmp_path):
 
     results = vector_store.search("you absolute idiot", k=2)
 
-    assert len(results) == 2
-    assert results[0]["decision"] == "toxic"
-    assert results[0]["similarity"] > results[1]["similarity"]
+    assert results and results[0]["decision"] == "toxic"
+    assert all(r["similarity"] >= vector_store.MIN_SIMILARITY for r in results)
     assert set(results[0]) == {"text", "categories", "decision", "source", "similarity"}
+
+
+def test_re_adding_same_text_updates_instead_of_duplicating(tmp_path):
+    vector_store.load(str(tmp_path))
+    vector_store.add("Get lost, clown.", {"categories": ["insult"], "source": "moderator", "decision": "ALLOW"})
+    vector_store.add("Get lost, clown.", {"categories": ["insult"], "source": "moderator", "decision": "BLOCK"})
+
+    assert vector_store.size() == 1
+    assert vector_store.search("Get lost, clown.", k=3)[0]["decision"] == "BLOCK"
 
 
 def test_empty_index_returns_empty_list(tmp_path):

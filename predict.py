@@ -1,26 +1,29 @@
 """
-Sentinel CLI Prediction Tool — Multi-Label Toxicity, XAI Explainability, & Tone Reformulation.
+Score a comment from the command line (same output as POST /api/predict).
 
 Usage:
     python predict.py "You are such an idiot. I hate you."
     python predict.py "Have a wonderful day!"
 """
 
-import json
 import argparse
+import contextlib
+import json
 import sys
-from engine import engine
+
+with contextlib.redirect_stdout(sys.stderr):  # keep model-loading messages out of the JSON on stdout
+    import vector_store
+    from engine import engine
+
+    vector_store.load()
 
 
 def main():
-    parser = argparse.ArgumentParser(
-        description="Sentinel AI: Predict toxicity with token explainability and tone reformulation."
-    )
-    parser.add_argument("text", type=str, help="The text or comment to analyze")
-    parser.add_argument("--json", action="store_true", default=True, help="Output structured JSON (default)")
+    parser = argparse.ArgumentParser(description="Score a comment for toxicity with word-level explanations.")
+    parser.add_argument("text", help="The comment to analyze")
     args = parser.parse_args()
-
-    result = engine.predict(args.text)
+    with contextlib.redirect_stdout(sys.stderr):
+        result = engine.predict(args.text)
     print(json.dumps(result, indent=2))
 
 

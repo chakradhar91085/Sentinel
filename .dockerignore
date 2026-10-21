@@ -1,0 +1,8 @@
+.git
+__pycache__
+*.pyc
+*.pkl
+sentinel_model
+sentinel_index
+reports/*.md
+.pytest_cache

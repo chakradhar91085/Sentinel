@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sentinel — AI Content Safety & Toxicity Intelligence Platform</title>
-    <meta name="description" content="Real-time multi-label toxicity detection, explainable AI heatmaps, tone reformulation, and human-in-the-loop moderation — try it live.">
+    <title>Sentinel — Toxicity Detection & Moderation</title>
+    <meta name="description" content="A fine-tuned DistilBERT model that scores comments for six kinds of toxicity, explains which words drove the score, and routes flagged comments to a review queue.">
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -27,17 +27,17 @@
                     <path d="M12 8v4"/><path d="M12 16h.01"/>
                 </svg>
             </div>
-            <div class="brand-title"><h2>Sentinel <span class="brand-tag">AI Safety Suite</span></h2></div>
+            <div class="brand-title"><h2>Sentinel</h2></div>
         </a>
         <nav class="landing-nav-links">
             <a href="#features">Features</a>
             <a href="#how">How it works</a>
-            <a href="#presets">Policy Presets</a>
+            <a href="#presets">Policies</a>
             <a href="#api">API</a>
         </nav>
         <div class="landing-nav-cta">
             <a href="/docs" target="_blank" class="btn-top-link">API Docs</a>
-            <a href="/app.html" class="btn-primary-action sm">Launch Studio</a>
+            <a href="/app.html" class="btn-primary-action sm">Open console</a>
         </div>
     </header>
 
@@ -55,26 +55,26 @@
                 <div class="hero-copy" data-reveal>
                     <div class="hero-eyebrow">
                         <span class="pulse-indicator online"></span>
-                        Live DistilBERT inference engine
+                        Fine-tuned DistilBERT · Jigsaw Toxic Comments
                     </div>
                     <h1 class="hero-title">
                         Catch toxic content <span class="text-gradient">before</span> it reaches your community.
                     </h1>
                     <p class="hero-subtitle">
-                        Sentinel scores text across 8 harm categories in real time, explains every flag word-by-word,
-                        and suggests a civil rewrite — all in one API call.
+                        Sentinel scores a comment for six kinds of toxicity, shows which words drove the score,
+                        and turns it into a moderation decision you can tune.
                     </p>
                     <div class="hero-ctas">
                         <a href="/app.html" class="btn-primary-action">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-                            Launch Live Studio
+                            Open the console
                         </a>
                         <a href="#hero-demo" class="btn-secondary-action">Try it below ↓</a>
                     </div>
                     <div class="hero-mini-stats">
-                        <div><strong>8</strong><span>Harm categories</span></div>
+                        <div><strong>6</strong><span>Toxicity categories</span></div>
                         <div><strong>4</strong><span>Policy presets</span></div>
-                        <div><strong>~380ms</strong><span>Model inference</span></div>
+                        <div><strong>FAISS</strong><span>Similar-case search</span></div>
                     </div>
                 </div>
 
@@ -82,7 +82,7 @@
                 <div class="hero-demo card glass-panel" id="hero-demo" data-reveal>
                     <div class="card-header">
                         <span class="card-title">Try it now</span>
-                        <span class="card-subtitle">Hits the real /api/predict endpoint</span>
+                        <span class="card-subtitle">Calls the live /api/predict endpoint</span>
                     </div>
                     <textarea id="landingDemoInput" rows="3" maxlength="500" placeholder="Type a comment to scan...">You are the biggest idiot on this team.</textarea>
                     <button class="btn-primary-action sm" id="landingDemoBtn">
@@ -101,20 +101,20 @@
         <!-- ══════════════════ STATS STRIP ══════════════════ -->
         <section class="stats-strip" id="stats">
             <div class="stat-item" data-reveal>
-                <span class="stat-num" data-count="8" data-suffix="">0</span>
-                <span class="stat-lbl">Harm categories scored</span>
+                <span class="stat-num" data-metric="macro_auc">—</span>
+                <span class="stat-lbl">Macro ROC-AUC on unseen test comments</span>
             </div>
             <div class="stat-item" data-reveal>
-                <span class="stat-num" data-count="4" data-suffix="">0</span>
-                <span class="stat-lbl">Auto-moderation actions</span>
+                <span class="stat-num" data-metric="toxic_f1">—</span>
+                <span class="stat-lbl">F1 for the "toxic" category</span>
             </div>
             <div class="stat-item" data-reveal>
-                <span class="stat-num" data-count="4" data-suffix="">0</span>
-                <span class="stat-lbl">Tuned policy presets</span>
+                <span class="stat-num" data-metric="macro_f1">—</span>
+                <span class="stat-lbl">Macro F1 across 6 categories</span>
             </div>
             <div class="stat-item" data-reveal>
-                <span class="stat-num" data-count="120" data-suffix="/min">0</span>
-                <span class="stat-lbl">Requests per client (rate limit)</span>
+                <span class="stat-num" data-metric="test_size">—</span>
+                <span class="stat-lbl">Test comments evaluated</span>
             </div>
         </section>
 
@@ -122,44 +122,39 @@
         <section class="features" id="features">
             <div class="section-head" data-reveal>
                 <span class="section-eyebrow">Capabilities</span>
-                <h2>Everything a moderation pipeline needs</h2>
-                <p>Seven tools, one engine — from a single scan to a full review workflow.</p>
+                <h2>From one comment to a review workflow</h2>
+                <p>One fine-tuned model behind every screen.</p>
             </div>
             <div class="features-grid">
                 <div class="feature-card card glass-panel" data-reveal>
                     <div class="feature-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></div>
-                    <h3>Studio & XAI Scanner</h3>
-                    <p>Multi-label toxicity detection with interactive token-level explainability heatmaps.</p>
+                    <h3>Six-category scoring</h3>
+                    <p>Toxic, severe toxic, obscene, threat, insult and identity hate, each with its own probability and threshold.</p>
                 </div>
                 <div class="feature-card card glass-panel" data-reveal>
-                    <div class="feature-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></div>
-                    <h3>AI Tone Reformulator</h3>
-                    <p>Detects aggressive remarks and rewrites them into constructive, civil alternatives.</p>
-                </div>
-                <div class="feature-card card glass-panel" data-reveal>
-                    <div class="feature-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div>
-                    <h3>Live Stream Simulator</h3>
-                    <p>Simulates high-throughput chat feeds with instant ALLOW / FLAG / QUARANTINE / BLOCK actions.</p>
-                </div>
-                <div class="feature-card card glass-panel" data-reveal>
-                    <div class="feature-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></div>
-                    <h3>Bulk Dataset Ingestion</h3>
-                    <p>Drag-and-drop CSV / JSON ingestion with progress tracking and 1-click audit exports.</p>
+                    <div class="feature-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h10M4 17h6"/></svg></div>
+                    <h3>Word-level explanations</h3>
+                    <p>Each word is removed in turn and the comment is re-scored. Words whose removal drops the score most are highlighted.</p>
                 </div>
                 <div class="feature-card card glass-panel" data-reveal>
                     <div class="feature-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="m9 12 2 2 4-4"/></svg></div>
-                    <h3>Human-in-the-Loop Queue</h3>
-                    <p>An adjudication inbox where reviewers approve, quarantine, ban, or escalate flagged items.</p>
+                    <h3>Review queue</h3>
+                    <p>Borderline and severe comments wait for a human decision: allow, quarantine or block.</p>
                 </div>
                 <div class="feature-card card glass-panel" data-reveal>
-                    <div class="feature-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4"/></svg></div>
-                    <h3>Configurable Policy Engine</h3>
-                    <p>Per-category sensitivity thresholds, preset selector, and custom blocklists / allowlists.</p>
+                    <div class="feature-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M8.5 8.5l7 7"/></svg></div>
+                    <h3>Similar past cases</h3>
+                    <p>FAISS search over MiniLM embeddings shows how similar comments were labeled, including earlier reviewer decisions.</p>
                 </div>
-                <div class="feature-card card glass-panel wide" data-reveal>
-                    <div class="feature-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></div>
-                    <h3>Developer Hub & API Playground</h3>
-                    <p>Live code generator for cURL, Python, JavaScript, and Go — plus Discord/Slack webhook blueprints.</p>
+                <div class="feature-card card glass-panel" data-reveal>
+                    <div class="feature-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg></div>
+                    <h3>Tunable policies</h3>
+                    <p>Four presets, per-category thresholds, an always-block list, and phrases to ignore like "kill the boss".</p>
+                </div>
+                <div class="feature-card card glass-panel" data-reveal>
+                    <div class="feature-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></div>
+                    <h3>Bulk scan & live demo</h3>
+                    <p>Score up to 500 comments from a CSV or JSON file, or watch a simulated chat get moderated message by message.</p>
                 </div>
             </div>
         </section>
@@ -175,22 +170,22 @@
                 <div class="step-item" data-reveal>
                     <span class="step-num">01</span>
                     <h3>Ingest</h3>
-                    <p>Text arrives via a single scan, a batch file, or a simulated live stream.</p>
+                    <p>A single comment, a CSV / JSON file, or a simulated chat.</p>
                 </div>
                 <div class="step-item" data-reveal>
                     <span class="step-num">02</span>
                     <h3>Analyze</h3>
-                    <p>The DistilBERT engine scores 8 harm categories and highlights the tokens that drove the score.</p>
+                    <p>DistilBERT scores six categories; re-scoring with each word removed shows which words mattered.</p>
                 </div>
                 <div class="step-item" data-reveal>
                     <span class="step-num">03</span>
                     <h3>Decide</h3>
-                    <p>Your active policy preset and thresholds turn the score into ALLOW / FLAG / QUARANTINE / BLOCK.</p>
+                    <p>Per-category thresholds and keyword lists turn the scores into allow, review, quarantine or block.</p>
                 </div>
                 <div class="step-item" data-reveal>
                     <span class="step-num">04</span>
                     <h3>Review</h3>
-                    <p>Anything quarantined lands in the HITL queue for a human moderator to adjudicate.</p>
+                    <p>Flagged comments go to the review queue; each decision becomes a searchable past case.</p>
                 </div>
             </div>
         </section>
@@ -198,29 +193,29 @@
         <!-- ══════════════════ POLICY PRESETS ══════════════════ -->
         <section class="presets" id="presets">
             <div class="section-head" data-reveal>
-                <span class="section-eyebrow">Policy Presets</span>
+                <span class="section-eyebrow">Policies</span>
                 <h2>Tuned for how your community actually talks</h2>
             </div>
             <div class="presets-grid">
                 <div class="preset-card tilt-card" data-reveal>
-                    <div class="preset-badge">Standard</div>
-                    <h4>Standard Social</h4>
-                    <p>Balanced moderation for public forums and general social media (0.50 baseline).</p>
+                    <div class="preset-badge">Default</div>
+                    <h4>Standard</h4>
+                    <p>Thresholds tuned on validation data for the best F1 in each category.</p>
                 </div>
                 <div class="preset-card tilt-card" data-reveal>
-                    <div class="preset-badge">Strict Compliance</div>
-                    <h4>Enterprise Workplace</h4>
-                    <p>Strict thresholds for Slack, MS Teams, and customer support channels (0.35 baseline).</p>
+                    <div class="preset-badge">Stricter</div>
+                    <h4>Workplace</h4>
+                    <p>Flags rude or profane messages earlier, for team chat and support channels.</p>
                 </div>
                 <div class="preset-card tilt-card" data-reveal>
-                    <div class="preset-badge">Relaxed Slang</div>
-                    <h4>Gaming & Esports</h4>
-                    <p>Allows competitive trash talk, but strictly bans hate speech and threats.</p>
+                    <div class="preset-badge">Relaxed</div>
+                    <h4>Gaming</h4>
+                    <p>Tolerates trash talk and profanity, but stays strict on threats and hate.</p>
                 </div>
                 <div class="preset-card tilt-card" data-reveal>
-                    <div class="preset-badge">Maximum Shield</div>
-                    <h4>K-12 Child Safe</h4>
-                    <p>Ultra-sensitive filter for educational apps and child communities (0.25 baseline).</p>
+                    <div class="preset-badge">Strictest</div>
+                    <h4>Child Safe</h4>
+                    <p>Flags anything borderline, for apps used by children.</p>
                 </div>
             </div>
         </section>
@@ -229,10 +224,10 @@
         <section class="api-section" id="api">
             <div class="api-inner">
                 <div class="api-copy" data-reveal>
-                    <span class="section-eyebrow">Developer Hub</span>
-                    <h2>One POST request. A full moderation verdict.</h2>
-                    <p>FastAPI under the hood, interactive Swagger docs at <code>/docs</code>, and code snippets for cURL, Python, JavaScript, and Go straight from the Studio's API Playground.</p>
-                    <a href="/app.html#playground" class="btn-secondary-action">Open API Playground</a>
+                    <span class="section-eyebrow">API</span>
+                    <h2>One POST request. A full moderation decision.</h2>
+                    <p>A FastAPI service with interactive Swagger docs at <code>/docs</code>. Send a preset or your own thresholds with each request.</p>
+                    <a href="/docs" target="_blank" class="btn-secondary-action">Open API docs</a>
                 </div>
                 <div class="api-code card glass-panel" data-reveal>
                     <div class="code-editor-header">
@@ -240,13 +235,16 @@
                     </div>
                     <pre class="code-display"><code>curl -X POST "/api/predict" \
   -H "Content-Type: application/json" \
-  -d '{"text": "You are the biggest idiot on this team."}'
+  -d '{"text": "You are the biggest idiot on this team.", "preset": "standard"}'
 
 {
-  "is_toxic": true,
-  "overall_score": 0.77,
-  "recommended_action": "FLAG_FOR_REVIEW",
-  "suggested_rewrite": "..."
+  "recommended_action": "QUARANTINE",
+  "action_reason": "Very likely toxic (99%).",
+  "top_category": "toxic",
+  "flagged_categories": ["toxic", "obscene", "insult"],
+  "suggested_rewrite": "I disagree with you on this team.",
+  "tokens": [ … word-level explanation … ],
+  "similar_cases": [ … nearest past cases … ]
 }</code></pre>
                 </div>
             </div>
@@ -254,19 +252,20 @@
 
         <!-- ══════════════════ FINAL CTA ══════════════════ -->
         <section class="final-cta" data-reveal>
-            <h2>See it flag something in the next 10 seconds.</h2>
-            <p>No sign-up. No setup. It's already running.</p>
+            <h2>Try it on your own comments.</h2>
+            <p>No sign-up. Paste a comment and see the decision, the scores and the words behind them.</p>
             <a href="/app.html" class="btn-primary-action lg">
-                Launch Live Studio
+                Open the console
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
             </a>
         </section>
     </main>
 
     <footer class="landing-footer">
-        <span>Sentinel AI Safety Suite</span>
+        <span>Sentinel</span>
         <div class="landing-footer-links">
-            <a href="/app.html">Studio</a>
+            <a href="/app.html">Console</a>
+            <a href="https://github.com/chakradhar91085/Sentinel" target="_blank" rel="noopener">GitHub</a>
             <a href="/docs" target="_blank">API Docs</a>
             <a href="#features">Features</a>
         </div>
