@@ -15,6 +15,8 @@ import time
 import math
 from typing import Dict, List, Any, Optional, Tuple
 
+import vector_store
+
 # Try importing ML dependencies gracefully
 try:
     import torch
@@ -362,10 +364,11 @@ class SentinelEngine:
 
         return {k: round(v, 4) for k, v in category_weights.items()}
 
-    def predict(self, text: str, custom_policy: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    def predict(self, text: str, custom_policy: Optional[Dict[str, Any]] = None, with_similar: bool = True) -> Dict[str, Any]:
         """
         Analyze a single text string with complete multi-label scoring,
         word explainability, tone reformulation, and policy actions.
+        Flagged comments also get `similar_cases` from the FAISS index.
         """
         start_time = time.time()
         text = text.strip() if text else ""
@@ -457,7 +460,7 @@ class SentinelEngine:
 
         elapsed_ms = round((time.time() - start_time) * 1000, 2)
 
-        return {
+        result = {
             "text": text,
             "is_toxic": is_toxic,
             "overall_score": overall_score,
@@ -472,9 +475,16 @@ class SentinelEngine:
             "latency_ms": elapsed_ms
         }
 
+        # 6. Similar past cases (flagged comments only)
+        if with_similar and (is_toxic or action != "ALLOW"):
+            result["similar_cases"] = vector_store.search(text, k=3)
+
+        return result
+
     def predict_batch(self, texts: List[str], custom_policy: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """Run batch analysis with aggregated metrics."""
-        results = [self.predict(t, custom_policy) for t in texts]
+        # ponytail: batch skips similar_cases (one embedding per row); batch-embed if the UI needs it
+        results = [self.predict(t, custom_policy, with_similar=False) for t in texts]
         
         total = len(results)
         toxic_count = sum(1 for r in results if r["is_toxic"])

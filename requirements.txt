@@ -8,3 +8,5 @@ transformers
 torch
 accelerate
 slowapi
+faiss-cpu
+sentence-transformers

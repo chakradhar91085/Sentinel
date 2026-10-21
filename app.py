@@ -17,6 +17,9 @@ from slowapi.errors import RateLimitExceeded
 
 from engine import engine
 from policy import policy_manager
+import vector_store
+
+vector_store.load()
 
 
 # ── Request / Response Models ────────────────────────────────────────────────
@@ -44,6 +47,11 @@ class PolicyUpdateRequest(BaseModel):
 
 class PresetSelectRequest(BaseModel):
     preset_id: str = Field(..., description="Preset ID (standard, enterprise, gaming, child_safe)")
+
+
+class SimilarRequest(BaseModel):
+    text: str = Field(..., description="Text to find similar past cases for")
+    k: int = Field(3, ge=1, le=20, description="Number of cases to return")
 
 
 class ModeratorActionRequest(BaseModel):
@@ -132,6 +140,8 @@ async def analyze_text(request: Request, payload: PredictRequest):
             "severity": result["severity"],
             "action": result["recommended_action"],
             "reason": result["action_reason"],
+            "categories": [c for c, s in result["categories"].items() if s >= 0.5],
+            "similar_cases": result.get("similar_cases", []),
             "timestamp": time.strftime("%H:%M:%S"),
             "status": "PENDING"
         })
@@ -187,6 +197,19 @@ async def reformulate_tone(request: Request, payload: RewriteRequest):
     }
 
 
+# ── Similar Past Cases (FAISS vector search) ─────────────────────────────────
+@app.get("/api/similar")
+async def similar_cases_get(text: str, k: int = 3):
+    """Find the k most similar past cases (dataset examples and moderator decisions)."""
+    return {"similar_cases": vector_store.search(text, k=max(1, min(k, 20)))}
+
+
+@app.post("/api/similar")
+async def similar_cases_post(payload: SimilarRequest):
+    """Same as GET /api/similar, with a JSON body."""
+    return {"similar_cases": vector_store.search(payload.text, k=payload.k)}
+
+
 # ── Policy & Rule Management ─────────────────────────────────────────────────
 @app.get("/api/policy")
 async def get_policy():
@@ -233,6 +256,12 @@ async def process_queue_action(payload: ModeratorActionRequest):
             item["reviewer_notes"] = payload.notes
             item["resolved_by"] = payload.reviewer
             item["resolved_at"] = time.strftime("%H:%M:%S")
+            # Reviewer decisions become searchable past cases
+            vector_store.add(item["text"], {
+                "categories": item.get("categories", []),
+                "source": "moderator",
+                "decision": payload.action,
+            })
             return {"success": True, "item": item}
     
     # If not found in queue, record directly into audit log

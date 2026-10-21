@@ -769,6 +769,7 @@ function renderQueue() {
                 <span class="latency-pill">${item.timestamp}</span>
             </div>
             <div class="queue-comment">${escapeHtml(item.text)}</div>
+            ${renderSimilarCases(item.similar_cases)}
             <div class="queue-actions-row">
                 <span class="gauge-number">Risk Score: ${Math.round(item.score * 100)}%</span>
                 <div class="queue-btn-group">
@@ -780,6 +781,23 @@ function renderQueue() {
         `;
         container.appendChild(card);
     });
+}
+
+function renderSimilarCases(cases) {
+    if (!cases || !cases.length) return '';
+    const rows = cases.slice(0, 3).map(c => `
+        <li class="similar-case">
+            <span class="similar-case-text">${escapeHtml(c.text)}</span>
+            <span class="similar-case-meta">
+                <span class="similar-case-decision">${escapeHtml(c.decision || '')}</span>
+                <span class="latency-pill">${Math.round(c.similarity * 100)}% similar</span>
+            </span>
+        </li>`).join('');
+    return `
+        <div class="similar-cases">
+            <span class="similar-cases-title">Similar past cases</span>
+            <ul>${rows}</ul>
+        </div>`;
 }
 
 window.handleQueueDecision = async function(itemId, action) {

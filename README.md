@@ -111,6 +111,27 @@ Scan multiple comments in parallel with summary distributions.
 ### `POST /api/rewrite`
 Direct endpoint for AI tone reformulation and politeness checking.
 
+### `GET /api/similar?text=...&k=3` · `POST /api/similar`
+Returns the `k` most similar past cases (see below). `POST` takes `{"text": "...", "k": 3}`.
+
+---
+
+## 🔎 Similar past cases (vector search)
+
+Flagged comments are matched against past cases so a moderator can see how similar content was labeled before.
+
+* **Index:** a local [FAISS](https://github.com/facebookresearch/faiss) `IndexFlatIP` stored in `sentinel_index/` (`index.faiss` + `meta.json`). No external vector database.
+* **Embeddings:** `sentence-transformers/all-MiniLM-L6-v2`, normalized, so inner product = cosine similarity.
+* **Seed data:** `python build_index.py` embeds 1,000 toxic and 1,000 clean Jigsaw comments (`random_state=42`) with their Jigsaw labels.
+* **Learns from reviewers:** every decision in the moderator queue (`/api/queue/action`) is added to the index, so it becomes a searchable past case.
+* **Where it shows up:** `/api/predict` adds a `similar_cases` field (top 3) when a comment is flagged; the moderator queue shows them under each item; `/api/similar` exposes the search directly.
+* **Optional:** if `faiss-cpu` / `sentence-transformers` are not installed or the index has not been built, search returns `[]` and everything else works as before.
+
+```bash
+python build_index.py                     # build the index once
+python -m pytest test_vector_store.py -q  # run the tests
+```
+
 ---
 
 ## 🛡️ License
