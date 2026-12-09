@@ -18,24 +18,25 @@ Sentinel scores a comment for six kinds of toxicity with a fine-tuned **DistilBE
 
 ## Results
 
-Measured on **15,958 Jigsaw comments the model never saw** (natural class mix: ~10% toxic, 0.3% threats). Per-category thresholds were tuned on a separate validation split. Full report: [`reports/eval_report.md`](reports/eval_report.md).
+Measured on **15,958 Jigsaw comments the model never saw** (natural class mix: ~10% toxic, 0.3% threats). Long comments are scored in full, window by window, exactly as the app does; per-category thresholds were tuned on a separate validation split with that same scoring. Full report: [`reports/eval_report.md`](reports/eval_report.md).
 
 | Category | Precision | Recall | F1 | ROC-AUC | Baseline F1 (TF-IDF + LR) |
 |---|---|---|---|---|---|
-| toxic | 0.822 | 0.833 | **0.827** | 0.986 | 0.793 |
-| severe toxic | 0.505 | 0.653 | **0.569** | 0.988 | 0.505 |
-| obscene | 0.789 | 0.888 | **0.836** | 0.994 | 0.804 |
-| threat | 0.493 | 0.755 | **0.597** | 0.991 | 0.492 |
-| insult | 0.749 | 0.815 | **0.780** | 0.988 | 0.728 |
-| identity hate | 0.512 | 0.559 | **0.534** | 0.988 | 0.411 |
-| **macro** | | | **0.691** | **0.989** | 0.622 |
+| toxic | 0.843 | 0.799 | **0.820** | 0.986 | 0.793 |
+| severe toxic | 0.498 | 0.653 | **0.565** | 0.992 | 0.505 |
+| obscene | 0.764 | 0.912 | **0.832** | 0.994 | 0.804 |
+| threat | 0.468 | 0.755 | **0.578** | 0.992 | 0.492 |
+| insult | 0.727 | 0.831 | **0.775** | 0.989 | 0.728 |
+| identity hate | 0.482 | 0.568 | **0.521** | 0.988 | 0.411 |
+| **macro** | | | **0.682** | **0.990** | 0.622 |
 
-- **+0.07 macro F1** over a TF-IDF + logistic regression baseline trained and tuned on the same split; the biggest gains are on the rare classes (identity hate +0.12, threat +0.11).
-- **Latency:** ~20 ms per comment on CPU, ~8 ms on an RTX 5060 (model forward pass).
+- **+0.06 macro F1** over a TF-IDF + logistic regression baseline trained and tuned on the same split; the biggest gains are on the rare classes (identity hate +0.11, threat +0.09).
+- **Reading whole comments costs 0.009 macro F1.** Scoring only the first 128 tokens gave 0.691, but abuse placed after ~100 words of polite text was never seen. Windowed scoring closes that hole; the small drop is extra false alarms on long comments.
+- **Latency:** ~23 ms for a short comment on CPU (model forward pass); longer comments take one pass per 128-token window.
 
 ### Identity-term bias, measured and reduced
 
-Models trained on Jigsaw are known to treat identity words as toxic. A probe of neutral sentences ("I am a ___ person.") showed exactly that. Adding ~1.7k identity-neutral sentences to the training split — counterfactual augmentation ([Dixon et al., 2018](https://dl.acm.org/doi/10.1145/3278721.3278729)), with different wording from the probe so the test stays fair — fixed most of it **without lowering F1** (macro F1 0.691 before and after):
+Models trained on Jigsaw are known to treat identity words as toxic. A probe of neutral sentences ("I am a ___ person.") showed exactly that. Adding ~1.7k identity-neutral sentences to the training split — counterfactual augmentation ([Dixon et al., 2018](https://dl.acm.org/doi/10.1145/3278721.3278729)), with different wording from the probe so the test stays fair — fixed most of it **without lowering F1** (macro F1 0.691 before and after, measured with the earlier first-128-tokens scoring):
 
 | Term | Mean "toxic" score before | After |
 |---|---|---|
