@@ -6,6 +6,6 @@ WORKDIR /app
 RUN pip install --no-cache-dir datasets pandas scikit-learn transformers accelerate
 
 # Copy training script
-COPY train_transformer.py .
+COPY train_transformer.py scoring.py ./
 
 CMD ["python", "train_transformer.py"]

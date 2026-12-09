@@ -16,6 +16,7 @@ FAKE = {
     "idiot": {"toxic": 0.95, "insult": 0.9},
     "kill": {"toxic": 0.9, "threat": 0.8},
     "dumb": {"toxic": 0.6, "insult": 0.55},
+    "slay": {"toxic": 0.6, "threat": 0.56},
 }
 
 
@@ -76,6 +77,17 @@ def test_per_category_threshold_is_respected(eng):
 def test_allowlist_ignores_the_phrase_but_not_the_rest(eng):
     assert eng.predict("Kill the boss tonight!", policy(allowlist=["kill the boss"]))["recommended_action"] == "ALLOW"
     assert eng.predict("Homework time, you idiot.", policy(allowlist=["homework"]))["recommended_action"] == "QUARANTINE"
+
+
+def test_low_confidence_threat_goes_to_review_not_quarantine(eng):
+    r = eng.predict("We will slay the dragon", policy())
+    assert r["recommended_action"] == "FLAG_FOR_REVIEW" and "threat" in r["flagged_categories"]
+
+
+def test_allowlisted_phrase_cannot_hide_a_threat_at_a_person(eng):
+    p = policy(allowlist=["kill the boss"])
+    assert eng.predict("I will kill the boss of your family", p)["recommended_action"] == "QUARANTINE"
+    assert eng.predict("Kill the boss in the final round", p)["recommended_action"] == "ALLOW"
 
 
 def test_blocklist_matches_whole_words_only(eng):

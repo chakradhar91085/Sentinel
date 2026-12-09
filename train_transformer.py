@@ -25,10 +25,11 @@ from sklearn.model_selection import train_test_split
 from torch.utils.data import DataLoader
 from transformers import AutoModelForSequenceClassification, AutoTokenizer, get_linear_schedule_with_warmup
 
+from scoring import MAX_LEN, windowed_probs
+
 MODEL_NAME = "distilbert-base-uncased"
 OUTPUT_DIR = "sentinel_model"
 LABELS = ["toxic", "severe_toxic", "obscene", "threat", "insult", "identity_hate"]
-MAX_LEN = 128
 BATCH_SIZE = 32
 EPOCHS = 2
 LR = 3e-5
@@ -168,7 +169,9 @@ def main():
         macro = np.mean([f1_score(y_val[:, j], probs[:, j] >= 0.5, zero_division=0) for j in range(len(LABELS))])
         print(f"Epoch {epoch + 1}: val macro-F1 @0.5 = {macro:.3f}")
 
-    thresholds = tune_thresholds(val[LABELS].values, predict_probs(model, val_loader, device))
+    # Tune on the same windowed scoring the app uses (long comments scored window by window)
+    model.eval()
+    thresholds = tune_thresholds(val[LABELS].values, windowed_probs(model, tokenizer, val["comment_text"]))
     print("Tuned thresholds:", thresholds)
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)

@@ -1,3 +1,13 @@
+---
+title: Sentinel
+emoji: 🛡️
+colorFrom: gray
+colorTo: red
+sdk: docker
+app_port: 7860
+short_description: Toxicity detection and moderation with explanations
+---
+
 # 🛡️ Sentinel — Toxicity Detection & Moderation
 
 Sentinel scores a comment for six kinds of toxicity with a fine-tuned **DistilBERT** model, shows **which words drove the score**, and turns the scores into a moderation decision — allow, send to a human, quarantine or block — using a policy you can tune. Flagged comments go to a review queue, and every reviewer decision becomes a searchable **similar past case** (FAISS vector search).
@@ -59,7 +69,7 @@ flowchart LR
 
 | Piece | What it does |
 |---|---|
-| **Model** | `distilbert-base-uncased`, fully fine-tuned for multi-label classification on the [Jigsaw Toxic Comment](https://huggingface.co/datasets/tasksource/jigsaw_toxicity) dataset (159k comments, 80/10/10 split). Rare labels are up-weighted in the loss (`pos_weight = √(neg/pos)`) instead of discarding clean data. 2 epochs, mixed precision, 12 minutes on an RTX 5060. |
+| **Model** | `distilbert-base-uncased`, fully fine-tuned for multi-label classification on the [Jigsaw Toxic Comment](https://huggingface.co/datasets/tasksource/jigsaw_toxicity) dataset (159k comments, 80/10/10 split). Rare labels are up-weighted in the loss (`pos_weight = √(neg/pos)`) instead of discarding clean data. 2 epochs, mixed precision, 12 minutes on an RTX 5060. The model reads 128 tokens at a time, so longer comments are scored in overlapping windows and each category keeps its highest window score (otherwise anything after the first ~100 words goes unread). |
 | **Explanations** | Occlusion: each word is removed in turn and the comment is re-scored in one batch. A word's importance is how much the logit of the top category drops (logits, because a 99% prediction barely moves in probability when one of several insults is removed). |
 | **Decisions** | Each category has its own threshold. Threats, identity hate and severe toxicity are quarantined immediately; other flags go to human review unless the model is ≥ 85% sure. Always-block phrases block outright; "ignore" phrases (e.g. *kill the boss* in a gaming chat) are removed before scoring, so the rest of the comment is still checked. |
 | **Policies** | Four presets — Standard (validation-tuned thresholds), Workplace, Gaming, Child Safe — derived from the tuned thresholds. The console keeps your policy in the browser and sends it with each request, so visitors never change each other's settings. |
@@ -88,7 +98,7 @@ Interactive docs at `/docs`.
 | `POST /api/predict` | `{"text", "preset"?, "policy"?}` → decision, reason, per-category scores, flagged categories, word explanations, softer version, similar cases |
 | `POST /api/predict_batch` | `{"texts": [...], "preset"?, "policy"?}` → per-item decisions + totals (no explanations) |
 | `GET/POST /api/similar` | `text`, `k` → nearest past cases with similarity |
-| `GET /api/queue` · `POST /api/queue/action` | Review queue and decisions (`ALLOW`, `QUARANTINE`, `BLOCK`) |
+| `GET /api/queue` · `POST /api/queue/action` | Review queue and decisions (`ALLOW`, `QUARANTINE`, `BLOCK`). **Admin only:** send `X-API-Key: <SENTINEL_API_KEY>`. Without a key configured, only requests from the server's own machine are accepted. |
 | `GET /api/policy` | Presets and their thresholds |
 | `GET /api/model` | Evaluation results |
 
@@ -107,25 +117,51 @@ python train_transformer.py   # ~12 min on a GPU; writes sentinel_model/ + thres
 python evaluate.py            # writes reports/eval_report.md and eval_results.json
 python build_index.py         # builds sentinel_index/ for similar past cases (~1 min)
 uvicorn app:app --port 8000   # open http://localhost:8000
-python -m pytest -q           # 12 tests: decision rules, explanations, vector search, queue flow
+python -m pytest -q -rx       # unit tests + the hard-case regression set (-rx lists known gaps)
 ```
 
+Tests:
+- `test_engine.py`, `test_api.py`, `test_vector_store.py`: decision rules, explanations, admin access, input limits, similar-case search. They run without the trained model, and on every push in GitHub Actions.
+- `test_regression.py`: about 80 hand-labelled hard cases in [`regression_cases.csv`](regression_cases.csv) (idioms, identity terms, quoted abuse, veiled threats, sarcasm, long comments, self-harm, other languages, presets), scored by the real model. Cases the model gets wrong today are marked `known_failure=yes`; if a change fixes one, the test fails until the mark is removed, so the list of gaps stays honest. Add new failures here first, then fix them.
+
 The trained model and index are not in git (268 MB). Without them the API still runs, on a small keyword fallback that reports itself as such in `engine_used`.
+
+## Deploy (Hugging Face Spaces)
+
+The `Dockerfile` downloads the trained model and the similar-cases index from a Hugging Face model repo at build time, so they have to be uploaded once.
+
+1. Rebuild a clean index so your local test decisions are not published: `python build_index.py`.
+2. Upload the model and index (needs a Hugging Face account and `hf auth login`). The repo must be public, or the Space cannot download it; if you use another name, change `MODEL_REPO` in the `Dockerfile`.
+   ```bash
+   hf upload chakradhar91085/sentinel-distilbert-toxicity sentinel_model sentinel_model
+   hf upload chakradhar91085/sentinel-distilbert-toxicity sentinel_index sentinel_index
+   ```
+3. Create a Space with the **Docker** SDK. In its settings, add a secret `SENTINEL_API_KEY` set to a long random string (`python -c "import secrets; print(secrets.token_urlsafe(32))"`). Visitors can analyze comments; only someone with the key can open the review queue.
+4. Push this repository to the Space: `git push https://huggingface.co/spaces/<user>/<space> main`. The YAML block at the top of this README is the Space's configuration.
+
+To try the container locally without uploading anything:
+
+```bash
+docker build --build-arg MODEL_REPO= -t sentinel .
+docker run -p 7860:7860 -e SENTINEL_API_KEY=change-me   -v "$PWD/sentinel_model:/app/sentinel_model:ro" -v "$PWD/sentinel_index:/app/sentinel_index:ro" sentinel
+```
 
 ## Limitations
 
 - **Domain:** Jigsaw is Wikipedia talk-page comments. Gaming chat, slang and sarcasm differ; thresholds may need tuning per community.
 - **Profanity reads as toxic.** "This is fucking awesome" scores high on *obscene* — correct per Jigsaw's labels, but not always what a community wants (the Gaming preset raises that threshold).
 - **Negative but harmless sentences** like "I hate Mondays" still score high on *toxic*.
+- **Veiled threats are missed.** "I will find where you live and make you regret this." scores 0.3% threat; the model keys on explicit violent words ("…and hurt you" scores 98%). Threat has only 49 test examples.
 - **Identity bias is reduced, not gone** — "black" still averages 0.14 on neutral sentences.
 - **Rare categories are harder:** threat (49 test examples) and identity hate (118) have F1 around 0.55–0.6.
-- The review queue is in memory and shared by all visitors of a running instance (demo scope). English only.
+- The review queue is in memory: it is lost on restart. English only.
 
 ## Project structure
 
 ```
 app.py                FastAPI app + static console
-engine.py             scoring, occlusion explanations, decisions, rewrites
+engine.py             occlusion explanations, decisions, rewrites
+scoring.py            windowed model scoring (shared by app, training, evaluation)
 policy.py             presets and per-request policy resolution
 vector_store.py       FAISS similar-case search
 train_transformer.py  fine-tuning (with identity augmentation)
@@ -135,6 +171,8 @@ predict.py            command-line scoring
 frontend/             landing page + console (vanilla HTML/CSS/JS)
 reports/              evaluation results
 test_*.py             tests
+regression_cases.csv  hand-labelled hard cases for test_regression.py
+docs/                 screenshots
 ```
 
 ## License

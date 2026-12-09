@@ -1,7 +1,8 @@
 """
 Sentinel engine: toxicity scoring, word-level explanations, and moderation decisions.
 
-- Scoring: fine-tuned DistilBERT (sentinel_model/), six Jigsaw labels.
+- Scoring: fine-tuned DistilBERT (sentinel_model/), six Jigsaw labels. Long texts are scored in
+  overlapping 128-token windows and each label keeps its highest window score.
   If the model is missing, a small keyword scorer keeps the API working (and says so in `engine_used`).
 - Explanations: occlusion. Each word is removed in turn and the drop in the score of the
   top category is that word's contribution. This is computed from the model itself.
@@ -22,15 +23,19 @@ from policy import LABELS, resolve_policy
 try:
     import torch
     from transformers import AutoModelForSequenceClassification, AutoTokenizer
+
+    from scoring import chunked_probs
     HAS_TORCH = True
 except ImportError:
     HAS_TORCH = False
 
-MAX_LEN = 128
 MAX_EXPLAIN_WORDS = 60     # occlusion runs one forward pass per word; longer texts skip explanations
 MIN_LOGIT_EFFECT = 0.5     # if no single word moves the logit this much, nothing is highlighted
 QUARANTINE_SCORE = 0.85    # flagged and at least this confident -> quarantine
+SEVERE_QUARANTINE_SCORE = 0.70  # lower bar for severe categories; below it they go to human review
 SEVERE_LABELS = ("threat", "identity_hate", "severe_toxic")
+# ponytail: pronoun check, not real target detection; upgrade to a model if allowlists need more nuance
+SECOND_PERSON = re.compile(r"\b(you|your|yours|yourself|u|ur|youre|you're)\b", re.IGNORECASE)
 
 # Keyword scorer, used only when the trained model is not available
 FALLBACK_LEXICON = {
@@ -88,8 +93,7 @@ class SentinelEngine:
         if self.model is None:
             return [self._keyword_scores(t) for t in texts]
         with torch.no_grad():
-            enc = self.tokenizer(texts, truncation=True, max_length=MAX_LEN, padding=True, return_tensors="pt")
-            probs = torch.sigmoid(self.model(**enc).logits).tolist()
+            probs = chunked_probs(self.model, self.tokenizer, texts).tolist()
         return [dict(zip(self.labels, row)) for row in probs]
 
     def score_batch(self, texts: List[str]) -> List[Dict[str, float]]:
@@ -174,8 +178,13 @@ class SentinelEngine:
         scoring_text, allowed_hits = text, []
         for phrase in policy.get("allowlist", []):
             if phrase.strip() and _whole_word(phrase).search(scoring_text):
+                stripped = _whole_word(phrase).sub(" ", scoring_text)
+                # Deleting the phrase can turn "kill the boss of your family" into harmless-looking text,
+                # so if the rest addresses a person, keep the phrase and score everything.
+                if SECOND_PERSON.search(stripped):
+                    continue
                 allowed_hits.append(phrase)
-                scoring_text = _whole_word(phrase).sub(" ", scoring_text)
+                scoring_text = stripped
         scoring_text = re.sub(r"\s+", " ", scoring_text).strip()
         blocked_hits = [p for p in policy.get("blocklist", []) if p.strip() and _whole_word(p).search(text)]
 
@@ -187,9 +196,9 @@ class SentinelEngine:
 
         if blocked_hits:
             action, reason = "BLOCK", f"Contains blocked phrase: “{blocked_hits[0]}”."
-        elif flagged and policy.get("auto_quarantine_threats", True) and any(l in SEVERE_LABELS for l in flagged):
-            severe = next(l for l in SEVERE_LABELS if l in flagged)
-            action, reason = "QUARANTINE", f"{severe.replace('_', ' ').capitalize()} detected ({categories[severe]:.0%})."
+        elif (policy.get("auto_quarantine_threats", True)
+              and (severe := [l for l in SEVERE_LABELS if l in flagged and categories[l] >= SEVERE_QUARANTINE_SCORE])):
+            action, reason = "QUARANTINE", f"{severe[0].replace('_', ' ').capitalize()} detected ({categories[severe[0]]:.0%})."
         elif flagged and overall >= QUARANTINE_SCORE:
             action, reason = "QUARANTINE", f"Very likely {top_category.replace('_', ' ')} ({overall:.0%})."
         elif flagged:

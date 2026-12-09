@@ -4,12 +4,15 @@ Sentinel API — toxicity detection, explanations, moderation queue and similar 
 
 import json
 import os
+import secrets
 import time
 import uuid
-from typing import Any, Dict, List, Literal, Optional
+from typing import Annotated, Any, Dict, List, Literal, Optional
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from fastapi.security import APIKeyHeader
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from slowapi import Limiter, _rate_limit_exceeded_handler
@@ -24,38 +27,65 @@ vector_store.load()
 
 
 # ── Request models ───────────────────────────────────────────────────────────
+MAX_TEXT = 5000
+Comment = Annotated[str, Field(max_length=MAX_TEXT)]
+Phrase = Annotated[str, Field(max_length=100)]
+
+
 class PolicyOverride(BaseModel):
-    category_thresholds: Optional[Dict[str, float]] = None
+    category_thresholds: Optional[Dict[str, float]] = Field(None, max_length=len(LABELS))
     auto_quarantine_threats: Optional[bool] = None
-    blocklist: Optional[List[str]] = None
-    allowlist: Optional[List[str]] = None
+    blocklist: Optional[List[Phrase]] = Field(None, max_length=200)
+    allowlist: Optional[List[Phrase]] = Field(None, max_length=200)
 
 
 class PredictRequest(BaseModel):
-    text: str = Field(..., max_length=5000, description="Comment or message to analyze")
-    preset: Optional[str] = Field(None, description="standard, workplace, gaming or child_safe")
+    text: Comment = Field(..., description="Comment or message to analyze")
+    preset: Optional[str] = Field(None, max_length=32, description="standard, workplace, gaming or child_safe")
     policy: Optional[PolicyOverride] = Field(None, description="Overrides on top of the preset")
 
 
 class PredictBatchRequest(BaseModel):
-    texts: List[str] = Field(..., max_length=500)
-    preset: Optional[str] = None
+    texts: List[Comment] = Field(..., max_length=500)
+    preset: Optional[str] = Field(None, max_length=32)
     policy: Optional[PolicyOverride] = None
 
 
 class RewriteRequest(BaseModel):
-    text: str = Field(..., max_length=5000)
+    text: Comment
 
 
 class SimilarRequest(BaseModel):
-    text: str = Field(..., description="Text to find similar past cases for")
+    text: Comment = Field(..., description="Text to find similar past cases for")
     k: int = Field(3, ge=1, le=20, description="Number of cases to return")
 
 
 class ModeratorActionRequest(BaseModel):
-    item_id: str
+    item_id: str = Field(..., max_length=32)
     action: Literal["ALLOW", "QUARANTINE", "BLOCK"]
-    notes: Optional[str] = ""
+    notes: Optional[str] = Field("", max_length=1000)
+
+
+# ── Admin access (review queue) ──────────────────────────────────────────────
+# The queue holds other people's comments and its decisions are saved as past cases, so it is not public.
+# With SENTINEL_API_KEY set, callers send it as X-API-Key. Without it, only this computer may use the
+# queue, so a deployment that forgets the key stays locked instead of open.
+ADMIN_KEY = os.environ.get("SENTINEL_API_KEY", "")
+LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost"}
+api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False, description="Admin key (SENTINEL_API_KEY)")
+
+
+def require_admin(request: Request, key: Optional[str] = Depends(api_key_header)) -> None:
+    if ADMIN_KEY:
+        if not secrets.compare_digest((key or "").encode(), ADMIN_KEY.encode()):
+            raise HTTPException(status_code=401, detail="Admin key missing or incorrect.")
+    elif not (request.client and request.client.host in LOCAL_HOSTS):
+        raise HTTPException(status_code=403, detail="The review queue is private. Set SENTINEL_API_KEY on the "
+                                                    "server, then enter that key here to open it.")
+
+
+if not ADMIN_KEY:
+    print("[Sentinel] SENTINEL_API_KEY not set: the review queue only answers requests from this computer")
 
 
 def _policy_for(preset: Optional[str], override: Optional[PolicyOverride]) -> Dict[str, Any]:
@@ -103,7 +133,10 @@ def _enqueue(result: Dict[str, Any]) -> None:
 
 
 # ── App ──────────────────────────────────────────────────────────────────────
+# ponytail: limits are per client IP; behind a proxy (e.g. Hugging Face) all visitors share one IP, so they act as a
+# global cap. Per-visitor limits need the proxy's X-Forwarded-For, trusted only for that proxy's address.
 limiter = Limiter(key_func=get_remote_address)
+MAX_BODY_BYTES = 3_000_000  # a full 500-comment batch at 5,000 characters each, plus JSON overhead
 app = FastAPI(
     title="Sentinel API",
     description="Toxicity detection with word-level explanations, a review queue and similar past cases.",
@@ -112,6 +145,15 @@ app = FastAPI(
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+
+@app.middleware("http")
+async def limit_body_size(request: Request, call_next):
+    # ponytail: checks Content-Length only; chunked uploads without it are left to the proxy in front
+    length = request.headers.get("content-length", "")
+    if length.isdigit() and int(length) > MAX_BODY_BYTES:
+        return JSONResponse({"detail": "Request body too large."}, status_code=413)
+    return await call_next(request)
 
 
 @app.post("/api/predict")
@@ -147,13 +189,15 @@ async def reformulate_tone(request: Request, payload: RewriteRequest):
 
 
 @app.get("/api/similar")
-async def similar_cases_get(text: str, k: int = 3):
+@limiter.limit("60/minute")
+async def similar_cases_get(request: Request, text: str = Query(..., max_length=MAX_TEXT), k: int = Query(3, ge=1, le=20)):
     """The k most similar past cases (dataset examples and moderator decisions)."""
-    return {"similar_cases": vector_store.search(text, k=max(1, min(k, 20)))}
+    return {"similar_cases": vector_store.search(text, k=k)}
 
 
 @app.post("/api/similar")
-async def similar_cases_post(payload: SimilarRequest):
+@limiter.limit("60/minute")
+async def similar_cases_post(request: Request, payload: SimilarRequest):
     """Same as GET /api/similar, with a JSON body."""
     return {"similar_cases": vector_store.search(payload.text, k=payload.k)}
 
@@ -186,13 +230,13 @@ async def get_stream_sample():
     return {"samples": STREAM_SAMPLES}
 
 
-@app.get("/api/queue")
+@app.get("/api/queue", dependencies=[Depends(require_admin)])
 async def get_moderator_queue():
     """Items waiting for (or already given) a human decision."""
     return {"queue": MODERATOR_QUEUE}
 
 
-@app.post("/api/queue/action")
+@app.post("/api/queue/action", dependencies=[Depends(require_admin)])
 async def process_queue_action(payload: ModeratorActionRequest):
     """Record a reviewer decision; the text and decision become a searchable past case."""
     item = next((q for q in MODERATOR_QUEUE if q["id"] == payload.item_id), None)

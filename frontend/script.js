@@ -71,15 +71,23 @@ function topCategory(categories) {
     return { label: best, score };
 }
 
+const ADMIN_KEY = 'sentinel_admin_key';
+
+function adminKey() {
+    try { return localStorage.getItem(ADMIN_KEY) || ''; } catch { return ''; }
+}
+
 async function api(path, body) {
-    const res = await fetch(path, body === undefined ? {} : {
+    const headers = adminKey() ? { 'X-API-Key': adminKey() } : {};
+    const res = await fetch(path, body === undefined ? { headers } : {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { ...headers, 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
     });
     if (!res.ok) {
         const detail = await res.json().catch(() => ({}));
-        throw new Error(detail.detail || `Server returned ${res.status}`);
+        const message = typeof detail.detail === 'string' ? detail.detail : `Server returned ${res.status}`;
+        throw Object.assign(new Error(message), { status: res.status });
     }
     return res.json();
 }
@@ -256,13 +264,32 @@ function initQueue() {
             showToast(`Could not save decision: ${err.message}`);
         }
     });
+    $('#queueListContainer').addEventListener('submit', (e) => {
+        e.preventDefault();
+        try { localStorage.setItem(ADMIN_KEY, $('#adminKeyInput').value.trim()); } catch { /* private mode */ }
+        fetchQueue();
+    });
 }
 
 async function fetchQueue() {
     try {
         state.queue = (await api('/api/queue')).queue || [];
         renderQueue();
-    } catch { /* server down; header shows it */ }
+    } catch (err) {
+        if (err.status === 401 || err.status === 403) renderQueueLocked(err.message);
+        /* otherwise the server is down; the sidebar shows it */
+    }
+}
+
+function renderQueueLocked(message) {
+    $('#tabQueueBadge').textContent = '–';
+    $('#queueResolvedNote').textContent = '';
+    $('#queueListContainer').innerHTML = `
+        <p class="placeholder-text">${escapeHtml(message)}</p>
+        <form class="add-tag-row">
+            <input type="password" id="adminKeyInput" class="tag-input" placeholder="Admin key" autocomplete="off" aria-label="Admin key">
+            <button type="submit" class="btn-secondary-action sm">Unlock</button>
+        </form>`;
 }
 
 function renderQueue() {

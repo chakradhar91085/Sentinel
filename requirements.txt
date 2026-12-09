@@ -1,11 +1,11 @@
 # Runtime (the API + console)
-fastapi==0.135.3
-uvicorn==0.44.0
-slowapi==0.1.9
-pydantic==2.13.1
-torch==2.14.0
-transformers==5.5.4
-numpy==2.4.4
+fastapi==0.165.0
+uvicorn==0.54.0
+slowapi==0.1.10
+pydantic==2.14.3
+torch==2.14.1
+transformers==5.23.0
+numpy==2.5.5
 # Similar past cases (optional: the app runs without them)
-faiss-cpu==1.15.1
-sentence-transformers==5.4.1
+faiss-cpu==1.16.0
+sentence-transformers==6.3.0
