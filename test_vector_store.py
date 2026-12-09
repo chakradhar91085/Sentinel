@@ -34,10 +34,11 @@ def test_empty_index_returns_empty_list(tmp_path):
     assert vector_store.search("anything at all") == []
 
 
-def test_resolved_queue_item_becomes_searchable(tmp_path):
+def test_resolved_queue_item_becomes_searchable(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
     import app as sentinel_app
 
+    monkeypatch.setattr(sentinel_app, "ADMIN_KEY", "test-key")
     vector_store.load(str(tmp_path))
     text = "Get off this server, you worthless clown."
     sentinel_app.MODERATOR_QUEUE.insert(0, {
@@ -46,7 +47,8 @@ def test_resolved_queue_item_becomes_searchable(tmp_path):
         "similar_cases": [], "timestamp": "00:00:00", "status": "PENDING",
     })
 
-    res = TestClient(sentinel_app.app).post("/api/queue/action", json={"item_id": "test-item", "action": "BLOCK"})
+    res = TestClient(sentinel_app.app).post("/api/queue/action", json={"item_id": "test-item", "action": "BLOCK"},
+                                            headers={"X-API-Key": "test-key"})
     assert res.status_code == 200
 
     top = vector_store.search(text, k=1)[0]

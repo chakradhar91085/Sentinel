@@ -23,7 +23,8 @@ from sklearn.metrics import precision_recall_fscore_support, roc_auc_score
 from sklearn.multiclass import OneVsRestClassifier
 from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
-from train_transformer import LABELS, MAX_LEN, OUTPUT_DIR, load_splits
+from scoring import windowed_probs
+from train_transformer import LABELS, OUTPUT_DIR, load_splits
 
 REPORT_DIR = "reports"
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -84,13 +85,8 @@ def main():
     with open(os.path.join(OUTPUT_DIR, "thresholds.json")) as f:
         thresholds = json.load(f)
 
-    @torch.no_grad()
-    def probs_for(texts, bs=128):
-        texts, out = list(texts), []
-        for i in range(0, len(texts), bs):
-            enc = tokenizer(texts[i:i + bs], truncation=True, max_length=MAX_LEN, padding=True, return_tensors="pt").to(device)
-            out.append(torch.sigmoid(model(**enc).logits.float()).cpu().numpy())
-        return np.vstack(out)
+    def probs_for(texts):  # same windowed scoring as the app
+        return windowed_probs(model, tokenizer, texts)
 
     y_test = test[LABELS].values
     print(f"Scoring DistilBERT on {len(test)} test comments...")

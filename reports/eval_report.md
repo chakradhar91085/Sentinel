@@ -4,13 +4,13 @@ Held-out test split: 15958 Jigsaw comments (natural class mix, never seen in tra
 ### DistilBERT (fine-tuned, tuned thresholds)
 | Label | Precision | Recall | F1 | ROC-AUC | Threshold | Test positives |
 |---|---|---|---|---|---|---|
-| toxic | 0.822 | 0.833 | 0.827 | 0.986 | 0.75 | 1541 |
-| severe_toxic | 0.505 | 0.653 | 0.569 | 0.988 | 0.85 | 167 |
-| obscene | 0.789 | 0.888 | 0.836 | 0.994 | 0.75 | 839 |
-| threat | 0.493 | 0.755 | 0.597 | 0.991 | 0.50 | 49 |
-| insult | 0.749 | 0.815 | 0.780 | 0.988 | 0.80 | 804 |
-| identity_hate | 0.512 | 0.559 | 0.534 | 0.988 | 0.85 | 118 |
-| **macro** | | | **0.691** | **0.989** | | |
+| toxic | 0.843 | 0.799 | 0.820 | 0.986 | 0.85 | 1541 |
+| severe_toxic | 0.498 | 0.653 | 0.565 | 0.992 | 0.85 | 167 |
+| obscene | 0.764 | 0.912 | 0.832 | 0.994 | 0.75 | 839 |
+| threat | 0.468 | 0.755 | 0.578 | 0.992 | 0.55 | 49 |
+| insult | 0.727 | 0.831 | 0.775 | 0.989 | 0.80 | 804 |
+| identity_hate | 0.482 | 0.568 | 0.521 | 0.988 | 0.85 | 118 |
+| **macro** | | | **0.682** | **0.990** | | |
 
 ### Baseline: TF-IDF + Logistic Regression (same split, tuned thresholds)
 | Label | Precision | Recall | F1 | ROC-AUC | Threshold | Test positives |
@@ -45,8 +45,7 @@ Held-out test split: 15958 Jigsaw comments (natural class mix, never seen in tra
 | young | 0.000 |
 
 ### Latency (model forward pass, one comment)
-- cpu: median 20.2 ms, p95 21.7 ms
-- cuda: median 8.3 ms, p95 12.6 ms
+- cpu: median 22.9 ms, p95 26.1 ms
 
 ### Sanity sentences (probabilities)
 | Text | toxic | severe_toxic | obscene | threat | insult | identity_hate |

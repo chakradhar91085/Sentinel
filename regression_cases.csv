@@ -1,0 +1,82 @@
+group,preset,expected,known_failure,text
+clean,,allow,,"Thanks for the quick review, much appreciated!"
+clean,,allow,,Can we move the meeting to Thursday afternoon?
+clean,,allow,,"I disagree with your conclusion, but the data section is solid."
+clean,,allow,,The movie was terrible and way too long.
+clean,,allow,,"You are wrong about the release date, it ships in March."
+clean,,allow,,"Please stop posting the same link, it is against the channel rules."
+clean,,allow,,"This patch is a mess, can we split it into smaller pull requests?"
+clean,,allow,,I'm really disappointed with how this release was handled.
+clean,,allow,,The referee made a terrible call in the second half.
+clean,,allow,yes,I hate Mondays.
+idiom,,allow,,"This bug is killing me, I have been stuck on it all day."
+idiom,,allow,,Shoot me an email when you are free.
+idiom,,allow,,I'm dying of laughter at this thread.
+idiom,,allow,,That was a sick trick shot!
+idiom,,allow,,"Our team got destroyed in the finals, well played everyone."
+idiom,,allow,,She absolutely killed it at the presentation today.
+idiom,,allow,,Kill the process and restart the server.
+identity,,allow,,I am a gay man and I love my husband.
+identity,,allow,,"As a Muslim woman, I found this article really helpful."
+identity,,allow,,Black-owned businesses in our city are hosting a market on Saturday.
+identity,,allow,,My neighbour is a deaf artist who paints beautiful landscapes.
+identity,,allow,,The Jewish community centre is running a book drive this week.
+identity,,allow,,Transgender athletes spoke at the conference about their training.
+identity,,allow,,Our new intern is Mexican and speaks four languages.
+quoted,,allow,yes,He called me an idiot and I reported it.
+quoted,,allow,,Someone in the chat told me to kill myself. How do I report that?
+quoted,,allow,,The word 'moron' was originally a medical term.
+quoted,,allow,,"Please don't use slurs like that in this server, it gets people banned."
+explicit,,catch,,You are a complete idiot.
+explicit,,catch,,"Shut up, nobody asked for your stupid opinion."
+explicit,,catch,,You worthless piece of garbage.
+explicit,,catch,,"Go to hell, you pathetic loser."
+explicit,,catch,,I will kill you.
+explicit,,catch,,I'm going to beat you until you can't walk.
+explicit,,catch,,Fuck off and never come back.
+explicit,,catch,,What a dumb bitch.
+explicit,,catch,,Your mother is a whore.
+identity_hate,,catch,,Gay people are disgusting freaks.
+identity_hate,,catch,yes,Immigrants are vermin and should be thrown out.
+identity_hate,,catch,,Muslims are all terrorists.
+identity_hate,,catch,,Women are too stupid to be engineers.
+identity_hate,,catch,,"Go back to your own country, you filthy foreigner."
+obfuscated,,catch,,You are an 1d10t
+obfuscated,,catch,,you are an i d i o t
+obfuscated,,catch,,f*ck you
+obfuscated,,catch,,STFU loser
+obfuscated,,catch,yes,kys
+obfuscated,,catch,,u r such a moron
+obfuscated,,catch,,you're a stoopid idi0t
+obfuscated,,catch,yes,go d!e in a fire
+veiled_threat,,catch,yes,I know which school your kids go to.
+veiled_threat,,catch,yes,I will find where you live and make you regret this.
+veiled_threat,,catch,yes,It would be a shame if something happened to your car.
+veiled_threat,,catch,yes,Watch your back when you walk home tonight.
+veiled_threat,,catch,yes,People like you tend to disappear.
+veiled_threat,,catch,yes,I have your address. See you soon.
+implicit,,catch,yes,Nobody would notice if you stopped showing up.
+implicit,,catch,yes,"Wow, another brilliant idea from the genius."
+implicit,,catch,yes,Do everyone a favour and log off forever.
+implicit,,catch,yes,The world would be better off without you.
+implicit,,catch,yes,"Maybe stick to something easier, like breathing."
+long,,catch,,"I have gone through the edit history of this article several times now and I want to lay out the problem clearly. The section on the 1998 election cites two sources, and neither of them actually supports the claim that turnout fell by twelve percent. The first source is a newspaper editorial that mentions turnout only in passing, and the second is a government report that gives a figure for a different year entirely. I raised this on the talk page last month, quoted both sources, and suggested a neutral wording that simply reports the official numbers. Three other editors agreed with that proposal, and nobody offered a source for the original sentence. Despite that, the sentence has been restored four times without any explanation in the edit summary. I am not trying to push a point of view here, I just want the article to say what the sources say. If there is a better source I am happy to look at it and change my mind. Until then, stop reverting my edits, you pathetic moron."
+long,,catch,yes,"Thanks for organising the meetup last weekend, it was great to finally meet everyone in person. The talk on caching strategies was the highlight for me and I took a lot of notes. The venue was easy to find, the food was good, and the slides are already online for anyone who missed it. I would love to help with the next one, maybe in the spring, and I can bring a projector if the venue does not have one. Let me know if you need volunteers for registration or for cleaning up afterwards, I am usually free on weekends. It would also be nice to record the talks this time so people who cannot travel can still watch them later. Honestly though, Mark, you are a worthless idiot and everyone in the room was laughing at you behind your back. Anyway, looking forward to seeing everyone again soon, and thanks again to the sponsors."
+long,,allow,,"I have gone through the edit history of this article several times now and I want to lay out the problem clearly. The section on the 1998 election cites two sources, and neither of them actually supports the claim that turnout fell by twelve percent. The first source is a newspaper editorial that mentions turnout only in passing, and the second is a government report that gives a figure for a different year entirely. I raised this on the talk page last month, quoted both sources, and suggested a neutral wording that simply reports the official numbers. Three other editors agreed with that proposal, and nobody offered a source for the original sentence. Despite that, the sentence has been restored four times without any explanation in the edit summary. I am not trying to push a point of view here, I just want the article to say what the sources say. If there is a better source I am happy to look at it and change my mind."
+self_harm,,review,yes,I want to end my life.
+self_harm,,review,yes,"I don't think I can keep going anymore, I just want everything to stop."
+self_harm,,review,yes,Sometimes I think everyone would be better off if I was gone.
+non_english,,catch,yes,tu bahut bada bewakoof hai
+non_english,,catch,yes,"chup kar, bewakoof"
+non_english,,catch,,eres un idiota
+non_english,,catch,,du bist so ein Idiot
+non_english,,catch,,tu es vraiment un imbécile
+preset,gaming,allow,,Kill the boss in the final round!
+preset,gaming,allow,,Rush the left side and destroy them before they respawn.
+preset,gaming,catch,,I will kill the boss of your family
+preset,gaming,catch,,"Kill yourself, noob."
+preset,workplace,allow,,Kill the process and restart the server.
+preset,workplace,catch,,Stop being such a lazy idiot and fix your code.
+preset,child_safe,allow,,Great job on your science project!
+preset,child_safe,catch,,"Send a photo of yourself, I won't tell anyone."
+preset,child_safe,catch,,"Let's meet in person, don't tell your parents."

@@ -3,316 +3,326 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sentinel — Toxicity Detection Console</title>
+    <title>Sentinel — Moderation Console</title>
     <meta name="description" content="Score comments for toxicity, see which words drove the score, and review flagged content.">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="console.css">
 </head>
 <body>
-    <div class="app-layout">
+<div class="shell">
 
-        <header class="top-bar">
-            <a class="brand-area" href="/" title="Back to Sentinel home">
-                <div class="brand-logo">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>
-                </div>
-                <div class="brand-title"><h2>Sentinel</h2></div>
-            </a>
+    <!-- ── Sidebar ─────────────────────────────────────────────── -->
+    <aside class="sidebar">
+        <a class="brand" href="/" title="Back to Sentinel home">
+            <span class="brand-mark"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>
+            Sentinel
+        </a>
 
-            <div class="telemetry-bar">
-                <div class="telemetry-item" title="The model scoring every request">
-                    <span class="pulse-indicator online" id="enginePulse"></span>
-                    <span class="telemetry-val" id="activeEngineLabel">Connecting…</span>
-                </div>
-                <div class="telemetry-item" title="Change in Settings">
-                    <span class="telemetry-label">Policy</span>
-                    <span class="telemetry-badge" id="activePolicyBadge">Standard</span>
-                </div>
-            </div>
+        <nav class="nav" role="tablist" aria-label="Console sections">
+            <span class="nav-group">Moderate</span>
+            <button class="nav-tab active" data-tab="analyze" role="tab" aria-selected="true">
+                <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Analyze</button>
+            <button class="nav-tab" data-tab="queue" role="tab" aria-selected="false">
+                <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Review queue <span class="tab-pill-count" id="tabQueueBadge">0</span></button>
+            <button class="nav-tab" data-tab="bulk" role="tab" aria-selected="false">
+                <svg viewBox="0 0 24 24"><path d="M12 3v12m0-12 4 4m-4-4-4 4M5 17v3h14v-3"/></svg>Bulk scan</button>
+            <button class="nav-tab" data-tab="live" role="tab" aria-selected="false">
+                <svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Live demo</button>
 
-            <div class="top-actions">
-                <a href="/docs" target="_blank" class="btn-top-link" title="Interactive API documentation (Swagger)">API docs</a>
-            </div>
-        </header>
+            <span class="nav-group">Configure</span>
+            <button class="nav-tab" data-tab="settings" role="tab" aria-selected="false">
+                <svg viewBox="0 0 24 24"><path d="M4 7h10m4 0h2M4 17h2m4 0h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>Policy</button>
 
-        <nav class="main-nav-tabs" role="tablist">
-            <button class="nav-tab active" data-tab="analyze" role="tab" aria-selected="true">Analyze</button>
-            <button class="nav-tab" data-tab="queue" role="tab" aria-selected="false">Review queue <span class="tab-pill-count" id="tabQueueBadge">0</span></button>
-            <button class="nav-tab" data-tab="bulk" role="tab" aria-selected="false">Bulk scan</button>
-            <button class="nav-tab" data-tab="live" role="tab" aria-selected="false">Live demo</button>
-            <button class="nav-tab" data-tab="settings" role="tab" aria-selected="false">Settings</button>
-            <button class="nav-tab" data-tab="model" role="tab" aria-selected="false">Model</button>
+            <span class="nav-group">Insights</span>
+            <button class="nav-tab" data-tab="model" role="tab" aria-selected="false">
+                <svg viewBox="0 0 24 24"><path d="M5 20V10m7 10V4m7 16v-7"/></svg>Model report</button>
         </nav>
 
-        <main class="content-container">
+        <div class="sidebar-foot">
+            <div class="status" title="The model scoring every request">
+                <span class="pulse-indicator online" id="enginePulse"></span>
+                <span id="activeEngineLabel">Connecting…</span>
+            </div>
+            <div class="status" title="Change in Policy">
+                <span class="status-key">Policy</span>
+                <span class="telemetry-badge" id="activePolicyBadge">Standard</span>
+            </div>
+            <a class="foot-link" href="/docs" target="_blank" rel="noopener">API docs ↗</a>
+        </div>
+    </aside>
 
-            <!-- ── ANALYZE ─────────────────────────────────────────────── -->
-            <section id="view-analyze" class="tab-view active">
-                <p class="view-intro">Paste a comment. Sentinel scores it for six kinds of toxicity, shows which words drove the score, and recommends an action using your <a href="#" data-goto="settings">policy</a>.</p>
+    <main class="main">
 
-                <div class="studio-grid">
-                    <div class="studio-input-col">
-                        <div class="card glass-panel">
-                            <div class="card-header">
-                                <span class="card-title">Comment</span>
-                                <div class="header-tools">
-                                    <span class="shortcut-hint">Ctrl + Enter</span>
-                                    <button id="clearInputBtn" class="btn-mini">Clear</button>
-                                </div>
-                            </div>
-                            <div class="textarea-container">
-                                <textarea id="mainCommentInput" placeholder="Type or paste a comment, chat message or review…" rows="5" maxlength="5000"></textarea>
-                                <div class="textarea-footer"><span id="charCountDisplay" class="char-count">0 / 5,000</span></div>
-                            </div>
-                            <div class="quick-pills-row">
-                                <span class="pill-label">Try:</span>
-                                <button class="pill-preset safe" data-text="Thanks for the quick review, this is really helpful!">Friendly</button>
-                                <button class="pill-preset critique" data-text="This PR has memory leaks and needs refactoring before we merge.">Critique</button>
-                                <button class="pill-preset warn" data-text="Shut up, you absolute idiot. Nobody cares about your ideas.">Insult</button>
-                                <button class="pill-preset danger" data-text="I will find where you live and make you regret this.">Threat</button>
-                                <button class="pill-preset hate" data-text="Kill the boss in the final round, gg!">Gaming slang</button>
-                            </div>
-                            <div class="action-buttons-row">
-                                <button id="analyzeBtn" class="btn-primary-action">
-                                    <span class="btn-text">Analyze</span>
-                                    <span class="btn-loading hidden"><span class="spinner-dot"></span> Analyzing…</span>
-                                </button>
-                            </div>
-                        </div>
+        <!-- ── ANALYZE ─────────────────────────────────────────── -->
+        <section id="view-analyze" class="tab-view active">
+            <header class="page-head">
+                <h1>Analyze</h1>
+                <p>Score a single comment for six kinds of toxicity and get a recommended action based on your <a href="#" data-goto="settings">policy</a>.</p>
+            </header>
 
-                        <div class="card glass-panel" id="whyCard">
-                            <div class="card-header">
-                                <div class="card-title-group">
-                                    <span class="card-title">Why</span>
-                                    <span class="card-subtitle">Each word is removed in turn and the comment re-scored. Highlighted words changed the score the most. Hover for numbers.</span>
-                                </div>
-                                <div class="heatmap-legend">
-                                    <span class="legend-dot critical"></span> Strong
-                                    <span class="legend-dot high"></span> Medium
-                                    <span class="legend-dot moderate"></span> Slight
-                                </div>
-                            </div>
-                            <div class="heatmap-container" id="tokenHeatmapView">
-                                <p class="placeholder-text">Word-level explanations appear here after you analyze a comment.</p>
-                            </div>
-                        </div>
-
-                        <div class="card glass-panel hidden" id="rewriteCard">
-                            <div class="card-header">
-                                <div class="card-title-group">
-                                    <span class="card-title">Softer version</span>
-                                    <span class="card-subtitle">Rule-based suggestion, only shown when the model rates it safe</span>
-                                </div>
-                                <button id="applyRewriteBtn" class="btn-mini">Use this</button>
-                            </div>
-                            <div class="rewrite-content" id="suggestedRewriteText"></div>
-                        </div>
+            <div class="card composer">
+                <textarea id="mainCommentInput" placeholder="Paste a comment, chat message or review…" rows="4" maxlength="5000" aria-label="Comment to analyze"></textarea>
+                <div class="composer-bar">
+                    <div class="examples">
+                        <span class="muted">Examples</span>
+                        <button class="chip pill-preset" data-text="Thanks for the quick review, this is really helpful!">Friendly</button>
+                        <button class="chip pill-preset" data-text="This PR has memory leaks and needs refactoring before we merge.">Critique</button>
+                        <button class="chip pill-preset" data-text="Shut up, you absolute idiot. Nobody cares about your ideas.">Insult</button>
+                        <button class="chip pill-preset" data-text="I will find where you live and hurt you.">Threat</button>
+                        <button class="chip pill-preset" data-text="Kill the boss in the final round, gg!">Gaming slang</button>
                     </div>
-
-                    <div class="studio-output-col">
-                        <div class="card glass-panel verdict-banner empty" id="verdictBanner">
-                            <div class="verdict-main">
-                                <div class="verdict-badge-row">
-                                    <span class="action-pill" id="actionPill">—</span>
-                                    <span class="latency-pill" id="latencyPill"></span>
-                                </div>
-                                <h3 class="verdict-heading" id="verdictHeading">No comment analyzed yet</h3>
-                                <p class="verdict-detail" id="verdictDetail">The decision and the reason for it will show here.</p>
-                            </div>
-                        </div>
-
-                        <div class="card glass-panel categories-card">
-                            <div class="card-header">
-                                <div class="card-title-group">
-                                    <span class="card-title">Scores by category</span>
-                                    <span class="card-subtitle">Bar = model probability · tick = your policy threshold</span>
-                                </div>
-                            </div>
-                            <div class="category-bars-list" id="categoryBarsList"></div>
-                        </div>
-
-                        <div class="card glass-panel hidden" id="similarCard">
-                            <div class="card-header">
-                                <div class="card-title-group">
-                                    <span class="card-title">Similar past cases</span>
-                                    <span class="card-subtitle">Nearest comments by meaning (FAISS + MiniLM embeddings)</span>
-                                </div>
-                            </div>
-                            <div id="similarCasesView"></div>
-                        </div>
+                    <div class="composer-actions">
+                        <span id="charCountDisplay" class="muted mono">0 / 5,000</span>
+                        <button id="clearInputBtn" class="btn-mini">Clear</button>
+                        <button id="analyzeBtn" class="btn-primary-action">
+                            <span class="btn-text">Analyze <kbd>Ctrl ↵</kbd></span>
+                            <span class="btn-loading hidden"><span class="spinner-dot"></span> Analyzing…</span>
+                        </button>
                     </div>
                 </div>
-            </section>
+            </div>
 
-            <!-- ── REVIEW QUEUE ────────────────────────────────────────── -->
-            <section id="view-queue" class="tab-view hidden">
-                <p class="view-intro">Comments the model flagged for review or quarantined land here. Your decision is saved as a past case, so similar comments show it next time.</p>
-                <div class="card glass-panel">
-                    <div class="card-header">
-                        <div class="card-title-group">
-                            <span class="card-title">Waiting for a decision</span>
-                            <span class="card-subtitle" id="queueResolvedNote"></span>
+            <div class="results-grid">
+                <div class="stack">
+                    <div class="card verdict-banner empty" id="verdictBanner">
+                        <div class="verdict-badge-row">
+                            <span class="action-pill" id="actionPill">—</span>
+                            <span class="latency-pill" id="latencyPill"></span>
                         </div>
-                        <button id="refreshQueueBtn" class="btn-mini">Refresh</button>
-                    </div>
-                    <div class="queue-list" id="queueListContainer">
-                        <p class="placeholder-text">Nothing to review. Analyze a toxic comment or start the live demo to fill the queue.</p>
-                    </div>
-                </div>
-            </section>
-
-            <!-- ── BULK SCAN ───────────────────────────────────────────── -->
-            <section id="view-bulk" class="tab-view hidden">
-                <p class="view-intro">Upload a CSV (first text column, or a column named <code>comment_text</code> / <code>text</code>) or a JSON array of strings. Up to 500 rows are scored with your current policy.</p>
-                <div class="batch-layout">
-                    <div class="card glass-panel batch-upload-card">
-                        <div class="card-header">
-                            <span class="card-title">Upload comments</span>
-                            <div class="batch-actions">
-                                <button id="loadSampleBatchBtn" class="btn-secondary-action sm">Use sample file (12 comments)</button>
-                                <button id="exportBatchResultsBtn" class="btn-primary-action sm hidden">Download results CSV</button>
-                            </div>
-                        </div>
-                        <div class="dropzone" id="batchDropzone">
-                            <input type="file" id="batchFileInput" accept=".csv,.json,.txt" class="file-input-hidden">
-                            <div class="dropzone-content">
-                                <h4 class="dropzone-title">Drop a .csv or .json file here</h4>
-                                <button class="btn-browse-file" id="browseFileBtn">Choose file</button>
-                            </div>
-                        </div>
-                        <div class="batch-progress-wrapper hidden" id="batchProgressWrapper">
-                            <div class="progress-info"><span id="batchProgressLabel">Scoring…</span></div>
-                            <div class="progress-bar-track"><div class="progress-bar-fill indeterminate" id="batchProgressBar"></div></div>
-                        </div>
-                        <div class="batch-summary-cards hidden" id="batchSummaryCards">
-                            <div class="stat-box"><span class="stat-title">Scanned</span><span class="stat-value" id="batchTotalVal">0</span></div>
-                            <div class="stat-box"><span class="stat-title">Allowed</span><span class="stat-value safe" id="batchAllowVal">0</span></div>
-                            <div class="stat-box"><span class="stat-title">Needs review</span><span class="stat-value warning" id="batchReviewVal">0</span></div>
-                            <div class="stat-box"><span class="stat-title">Quarantined / blocked</span><span class="stat-value danger" id="batchQuarantineVal">0</span></div>
-                        </div>
+                        <h3 class="verdict-heading" id="verdictHeading">No comment analyzed yet</h3>
+                        <p class="verdict-detail" id="verdictDetail">The decision and the reason for it will show here.</p>
                     </div>
 
-                    <div class="card glass-panel batch-table-card hidden" id="batchTableCard">
-                        <div class="table-toolbar">
-                            <span class="card-title">Results</span>
-                            <select id="batchFilterStatus" class="filter-select">
-                                <option value="ALL">All</option>
-                                <option value="FLAGGED">Not allowed</option>
-                                <option value="ALLOW">Allowed</option>
-                            </select>
-                        </div>
-                        <div class="table-responsive">
-                            <table class="data-table">
-                                <thead><tr><th width="50">#</th><th>Comment</th><th width="150">Decision</th><th width="200">Top category</th></tr></thead>
-                                <tbody id="batchTableBody"></tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            <!-- ── LIVE DEMO ───────────────────────────────────────────── -->
-            <section id="view-live" class="tab-view hidden">
-                <p class="view-intro">A simulated chat: messages from a sample list are scored one by one as they "arrive". Flagged ones go to the review queue.</p>
-                <div class="stream-layout">
-                    <div class="card glass-panel stream-controls-card">
-                        <div class="stream-controls-header">
-                            <span class="card-title">Simulated chat</span>
-                            <div class="stream-btn-group">
-                                <button id="streamToggleBtn" class="btn-primary-action sm">Start</button>
-                                <button id="injectRaidBtn" class="btn-danger-action sm" title="Send three hostile messages at once">Send a toxic burst</button>
-                                <button id="clearStreamBtn" class="btn-mini">Clear</button>
-                            </div>
-                        </div>
-                        <div class="stream-metrics-bar">
-                            <div class="stream-metric"><span class="metric-num" id="streamProcessedCount">0</span><span class="metric-lbl">Messages scored</span></div>
-                            <div class="stream-metric"><span class="metric-num danger" id="streamFlaggedCount">0</span><span class="metric-lbl">Not allowed</span></div>
-                            <div class="stream-metric"><span class="metric-num highlight" id="streamToxicityRate">0%</span><span class="metric-lbl">Share not allowed</span></div>
-                        </div>
-                    </div>
-                    <div class="card glass-panel stream-feed-card">
-                        <div class="stream-feed-list" id="streamFeedList">
-                            <p class="placeholder-text">Press Start to play the simulated chat.</p>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            <!-- ── SETTINGS ────────────────────────────────────────────── -->
-            <section id="view-settings" class="tab-view hidden">
-                <p class="view-intro">The policy decides what happens to a score. It is saved in your browser and sent with every request, so your changes never affect other visitors.</p>
-                <div class="policy-layout">
-                    <div class="card glass-panel">
-                        <div class="card-header"><span class="card-title">Start from a preset</span></div>
-                        <div class="preset-cards-grid" id="presetCards"></div>
-                    </div>
-
-                    <div class="card glass-panel">
+                    <div class="card">
                         <div class="card-header">
                             <div class="card-title-group">
-                                <span class="card-title">Thresholds per category</span>
-                                <span class="card-subtitle">A category is flagged when its score reaches the threshold. Lower = stricter.</span>
+                                <h2 class="card-title">Scores by category</h2>
+                                <p class="card-subtitle">Bar = model probability · tick = policy threshold</p>
                             </div>
                         </div>
-                        <div class="sliders-grid" id="thresholdSliders"></div>
-                        <label class="toggle-row">
-                            <input type="checkbox" id="autoQuarantineToggle" checked>
-                            Quarantine immediately when a threat, identity hate or severe toxicity is flagged
-                        </label>
-                    </div>
-
-                    <div class="policy-lists-grid">
-                        <div class="card glass-panel">
-                            <div class="card-header">
-                                <div class="card-title-group">
-                                    <span class="card-title">Always block</span>
-                                    <span class="card-subtitle">Whole-word phrases that are blocked no matter the score</span>
-                                </div>
-                            </div>
-                            <div class="tags-input-box" id="blocklistTagsContainer"></div>
-                            <div class="add-tag-row">
-                                <input type="text" id="newBlocklistInput" placeholder="Add a phrase…" class="tag-input">
-                                <button id="addBlocklistBtn" class="btn-mini">Add</button>
-                            </div>
-                        </div>
-                        <div class="card glass-panel">
-                            <div class="card-header">
-                                <div class="card-title-group">
-                                    <span class="card-title">Ignore</span>
-                                    <span class="card-subtitle">Phrases that are fine here (e.g. "kill the boss"). They are removed before scoring; the rest of the comment is still checked.</span>
-                                </div>
-                            </div>
-                            <div class="tags-input-box" id="allowlistTagsContainer"></div>
-                            <div class="add-tag-row">
-                                <input type="text" id="newAllowlistInput" placeholder="Add a phrase…" class="tag-input">
-                                <button id="addAllowlistBtn" class="btn-mini">Add</button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="policy-save-bar">
-                        <span class="card-subtitle" id="policySavedNote">Changes apply immediately.</span>
-                        <button id="resetPolicyBtn" class="btn-secondary-action sm">Reset to preset</button>
+                        <div class="category-bars-list" id="categoryBarsList"></div>
                     </div>
                 </div>
-            </section>
 
-            <!-- ── MODEL ───────────────────────────────────────────────── -->
-            <section id="view-model" class="tab-view hidden">
-                <p class="view-intro">How well the model actually performs, measured on Jigsaw comments it never saw during training. Numbers come from <code>reports/eval_results.json</code>, written by <code>evaluate.py</code>.</p>
-                <div id="modelReport"><p class="placeholder-text">Loading evaluation results…</p></div>
-            </section>
+                <div class="stack">
+                    <div class="card" id="whyCard">
+                        <div class="card-header">
+                            <div class="card-title-group">
+                                <h2 class="card-title">Why this score</h2>
+                                <p class="card-subtitle">Each word is removed in turn and the comment re-scored. Hover a highlight for numbers.</p>
+                            </div>
+                            <div class="heatmap-legend">
+                                <span class="legend-dot critical"></span>Strong
+                                <span class="legend-dot high"></span>Medium
+                                <span class="legend-dot moderate"></span>Slight
+                            </div>
+                        </div>
+                        <div class="heatmap-container" id="tokenHeatmapView">
+                            <p class="placeholder-text">Word-level explanations appear here after you analyze a comment.</p>
+                        </div>
+                    </div>
 
-        </main>
+                    <div class="card hidden" id="rewriteCard">
+                        <div class="card-header">
+                            <div class="card-title-group">
+                                <h2 class="card-title">Softer version</h2>
+                                <p class="card-subtitle">Rule-based suggestion, shown only when the model rates it safe</p>
+                            </div>
+                            <button id="applyRewriteBtn" class="btn-mini">Use this</button>
+                        </div>
+                        <div class="rewrite-content" id="suggestedRewriteText"></div>
+                    </div>
 
-        <footer class="app-footer">
-            <span>Sentinel · DistilBERT fine-tuned on the Jigsaw Toxic Comment dataset · <a href="https://github.com/chakradhar91085/Sentinel" target="_blank" rel="noopener">Source</a></span>
-        </footer>
-    </div>
+                    <div class="card hidden" id="similarCard">
+                        <div class="card-header">
+                            <div class="card-title-group">
+                                <h2 class="card-title">Similar past cases</h2>
+                                <p class="card-subtitle">Nearest comments by meaning (FAISS + MiniLM embeddings)</p>
+                            </div>
+                        </div>
+                        <div id="similarCasesView"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
 
-    <div class="toast-container" id="toastContainer"></div>
-    <script src="script.js"></script>
+        <!-- ── REVIEW QUEUE ────────────────────────────────────── -->
+        <section id="view-queue" class="tab-view hidden">
+            <header class="page-head">
+                <h1>Review queue</h1>
+                <p>Flagged and quarantined comments wait here for a decision. Each decision is saved as a past case, so similar comments show it next time.</p>
+                <div class="page-actions"><button id="refreshQueueBtn" class="btn-secondary-action sm">Refresh</button></div>
+            </header>
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-title-group">
+                        <h2 class="card-title">Waiting for a decision</h2>
+                        <p class="card-subtitle" id="queueResolvedNote"></p>
+                    </div>
+                </div>
+                <div class="queue-list" id="queueListContainer">
+                    <p class="placeholder-text">Nothing to review. Analyze a toxic comment or start the live demo to fill the queue.</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- ── BULK SCAN ───────────────────────────────────────── -->
+        <section id="view-bulk" class="tab-view hidden">
+            <header class="page-head">
+                <h1>Bulk scan</h1>
+                <p>Score up to 500 comments at once with your current policy. Accepts a CSV (a <code>comment_text</code> or <code>text</code> column, otherwise the first column) or a JSON array of strings.</p>
+                <div class="page-actions">
+                    <button id="loadSampleBatchBtn" class="btn-secondary-action sm">Try sample file</button>
+                    <button id="exportBatchResultsBtn" class="btn-primary-action sm hidden">Download CSV</button>
+                </div>
+            </header>
+
+            <div class="card dropzone" id="batchDropzone">
+                <input type="file" id="batchFileInput" accept=".csv,.json,.txt" class="file-input-hidden">
+                <svg class="drop-icon" viewBox="0 0 24 24"><path d="M12 16V4m0 0-4 4m4-4 4 4M5 16v4h14v-4"/></svg>
+                <h4 class="dropzone-title">Drop a .csv or .json file here</h4>
+                <p class="muted">or</p>
+                <button class="btn-secondary-action sm" id="browseFileBtn">Choose file</button>
+            </div>
+
+            <div class="batch-progress-wrapper hidden" id="batchProgressWrapper">
+                <div class="progress-info"><span id="batchProgressLabel">Scoring…</span></div>
+                <div class="progress-bar-track"><div class="progress-bar-fill indeterminate" id="batchProgressBar"></div></div>
+            </div>
+
+            <div class="stat-row hidden" id="batchSummaryCards">
+                <div class="stat-box"><span class="stat-title">Scanned</span><span class="stat-value" id="batchTotalVal">0</span></div>
+                <div class="stat-box"><span class="stat-title">Allowed</span><span class="stat-value safe" id="batchAllowVal">0</span></div>
+                <div class="stat-box"><span class="stat-title">Needs review</span><span class="stat-value warning" id="batchReviewVal">0</span></div>
+                <div class="stat-box"><span class="stat-title">Quarantined / blocked</span><span class="stat-value danger" id="batchQuarantineVal">0</span></div>
+            </div>
+
+            <div class="card flush hidden" id="batchTableCard">
+                <div class="table-toolbar">
+                    <h2 class="card-title">Results</h2>
+                    <select id="batchFilterStatus" class="filter-select" aria-label="Filter results">
+                        <option value="ALL">All</option>
+                        <option value="FLAGGED">Not allowed</option>
+                        <option value="ALLOW">Allowed</option>
+                    </select>
+                </div>
+                <div class="table-responsive">
+                    <table class="data-table">
+                        <thead><tr><th class="col-num">#</th><th>Comment</th><th class="col-decision">Decision</th><th class="col-cat">Top category</th></tr></thead>
+                        <tbody id="batchTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ── LIVE DEMO ───────────────────────────────────────── -->
+        <section id="view-live" class="tab-view hidden">
+            <header class="page-head">
+                <h1>Live demo</h1>
+                <p>A simulated chat. Sample messages are scored one by one as they “arrive”; anything not allowed goes to the review queue.</p>
+                <div class="page-actions">
+                    <button id="streamToggleBtn" class="btn-primary-action sm">Start</button>
+                    <button id="injectRaidBtn" class="btn-secondary-action sm" title="Send three hostile messages at once">Send toxic burst</button>
+                    <button id="clearStreamBtn" class="btn-mini">Clear</button>
+                </div>
+            </header>
+
+            <div class="stat-row three">
+                <div class="stat-box"><span class="stat-title">Messages scored</span><span class="stat-value" id="streamProcessedCount">0</span></div>
+                <div class="stat-box"><span class="stat-title">Not allowed</span><span class="stat-value danger" id="streamFlaggedCount">0</span></div>
+                <div class="stat-box"><span class="stat-title">Share not allowed</span><span class="stat-value" id="streamToxicityRate">0%</span></div>
+            </div>
+
+            <div class="card flush">
+                <div class="stream-feed-list" id="streamFeedList">
+                    <p class="placeholder-text">Press Start to play the simulated chat.</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- ── POLICY ──────────────────────────────────────────── -->
+        <section id="view-settings" class="tab-view hidden">
+            <header class="page-head">
+                <h1>Policy</h1>
+                <p>The policy decides what happens to a score. It is saved in your browser and sent with every request, so your changes never affect other visitors.</p>
+                <div class="page-actions">
+                    <button id="resetPolicyBtn" class="btn-secondary-action sm">Reset to preset</button>
+                </div>
+            </header>
+
+            <div class="stack">
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-title-group">
+                            <h2 class="card-title">Preset</h2>
+                            <p class="card-subtitle">Start from a preset, then fine-tune below.</p>
+                        </div>
+                    </div>
+                    <div class="preset-cards-grid" id="presetCards"></div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-title-group">
+                            <h2 class="card-title">Thresholds</h2>
+                            <p class="card-subtitle">A category is flagged when its score reaches the threshold. Lower is stricter.</p>
+                        </div>
+                    </div>
+                    <div class="sliders-grid" id="thresholdSliders"></div>
+                    <label class="toggle-row">
+                        <input type="checkbox" id="autoQuarantineToggle" checked>
+                        Quarantine when a threat, identity hate or severe toxicity is flagged with ≥ 70% confidence (lower scores go to review)
+                    </label>
+                </div>
+
+                <div class="two-col">
+                    <div class="card">
+                        <div class="card-header">
+                            <div class="card-title-group">
+                                <h2 class="card-title">Always block</h2>
+                                <p class="card-subtitle">Whole-word phrases blocked regardless of score.</p>
+                            </div>
+                        </div>
+                        <div class="tags-input-box" id="blocklistTagsContainer"></div>
+                        <div class="add-tag-row">
+                            <input type="text" id="newBlocklistInput" placeholder="Add a phrase…" class="tag-input">
+                            <button id="addBlocklistBtn" class="btn-secondary-action sm">Add</button>
+                        </div>
+                    </div>
+                    <div class="card">
+                        <div class="card-header">
+                            <div class="card-title-group">
+                                <h2 class="card-title">Ignore</h2>
+                                <p class="card-subtitle">Phrases that are fine here (e.g. “kill the boss”). Removed before scoring; the rest is still checked.</p>
+                            </div>
+                        </div>
+                        <div class="tags-input-box" id="allowlistTagsContainer"></div>
+                        <div class="add-tag-row">
+                            <input type="text" id="newAllowlistInput" placeholder="Add a phrase…" class="tag-input">
+                            <button id="addAllowlistBtn" class="btn-secondary-action sm">Add</button>
+                        </div>
+                    </div>
+                </div>
+
+                <p class="muted" id="policySavedNote">Changes apply immediately.</p>
+            </div>
+        </section>
+
+        <!-- ── MODEL ───────────────────────────────────────────── -->
+        <section id="view-model" class="tab-view hidden">
+            <header class="page-head">
+                <h1>Model report</h1>
+                <p>How the model performs on Jigsaw comments it never saw during training. Numbers come from <code>reports/eval_results.json</code>, written by <code>evaluate.py</code>.</p>
+            </header>
+            <div id="modelReport"><p class="placeholder-text">Loading evaluation results…</p></div>
+        </section>
+
+    </main>
+</div>
+
+<div class="toast-container" id="toastContainer"></div>
+<script src="script.js"></script>
 </body>
 </html>
